@@ -13,6 +13,8 @@
         whiteList: []
     };
 
+    const MAX_ERROR_LOGS = 100;
+    const errorLogs = [];
     const backups = new Map();
     let lastAppearance = typeof ServerAppearanceBundle === "function"
         ? ServerAppearanceBundle(Player.Appearance)
@@ -20,12 +22,39 @@
     let lastPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
     let pendingTimer = null;
     let suppressAuraUntil = 0;
+    let renderErrorLogTabFn = null;
+
+    function logError(source, err, meta = null) {
+        const message = err instanceof Error
+            ? `${err.name}: ${err.message}`
+            : String(err ?? "Unknown error");
+        const stack = err instanceof Error ? err.stack || "" : "";
+        const entry = {
+            time: new Date().toISOString(),
+            source,
+            message,
+            stack,
+            meta
+        };
+        errorLogs.unshift(entry);
+        if (errorLogs.length > MAX_ERROR_LOGS) {
+            errorLogs.length = MAX_ERROR_LOGS;
+        }
+        console.error(`[ChaosAura:${source}]`, message, meta ?? "");
+        if (typeof renderErrorLogTabFn === "function") {
+            renderErrorLogTabFn();
+        }
+    }
 
     function snapshotCurrent() {
-        if (typeof ServerAppearanceBundle === "function") {
-            lastAppearance = ServerAppearanceBundle(Player.Appearance);
+        try {
+            if (typeof ServerAppearanceBundle === "function") {
+                lastAppearance = ServerAppearanceBundle(Player.Appearance);
+            }
+            lastPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
+        } catch (err) {
+            logError("snapshotCurrent", err);
         }
-        lastPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
     }
 
     function pauseAuraGuard(ms = 800) {
@@ -61,6 +90,7 @@
             "/aura whitelist add <id> | remove <id> | list — Manage whitelisted MemberNumbers",
             "/aura retribution [on|off] — Toggle or set restraint retribution",
             "/aura snapshot — Re-snapshot current appearance & pose",
+            "/aura errors [clear] — View or clear recent error logs",
             "/aura help — Show this command list"
         ].join("\n");
     }
@@ -97,97 +127,105 @@
     }
 
     function syncItemRemovalToServerAndRoom(itemGroup) {
-        if (typeof InventoryRemove === "function") {
-            InventoryRemove(Player, itemGroup, false);
-        }
-        if (typeof CharacterRefresh === "function") {
-            CharacterRefresh(Player, false);
-        }
-        if (itemGroup && typeof ChatRoomCharacterItemUpdate === "function") {
-            ChatRoomCharacterItemUpdate(Player, itemGroup);
-        } else if (typeof ServerSend === "function") {
-            ServerSend("ChatRoomCharacterUpdate", {
-                ID: Player.OnlineID,
-                ActivePose: lastPose,
-                Appearance: typeof ServerAppearanceBundle === "function"
-                    ? ServerAppearanceBundle(Player.Appearance)
-                    : undefined
-            });
+        try {
+            if (typeof InventoryRemove === "function") {
+                InventoryRemove(Player, itemGroup, false);
+            }
+            if (typeof CharacterRefresh === "function") {
+                CharacterRefresh(Player, false);
+            }
+            if (itemGroup && typeof ChatRoomCharacterItemUpdate === "function") {
+                ChatRoomCharacterItemUpdate(Player, itemGroup);
+            } else if (typeof ServerSend === "function") {
+                ServerSend("ChatRoomCharacterUpdate", {
+                    ID: Player.OnlineID,
+                    ActivePose: lastPose,
+                    Appearance: typeof ServerAppearanceBundle === "function"
+                        ? ServerAppearanceBundle(Player.Appearance)
+                        : undefined
+                });
+            }
+        } catch (err) {
+            logError("syncItemRemovalToServerAndRoom", err, { itemGroup });
         }
     }
 
     function applySelfRevertAndRetribution(attackerMemberNumber) {
-        if (Date.now() < suppressAuraUntil) {
-            snapshotCurrent();
-            return;
-        }
-        if (!config.enabled || !lastAppearance || typeof ServerAppearanceBundle !== "function") {
-            snapshotCurrent();
-            return;
-        }
-        if (typeof attackerMemberNumber === "number" && config.whiteList.includes(attackerMemberNumber)) {
-            snapshotCurrent();
-            return;
-        }
-
-        const currentAppearance = ServerAppearanceBundle(Player.Appearance);
-        const currentPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
-
-        const groupFilter = (item) => {
-            const g = resolveRawGroup(item);
-            return config.itemsOnly ? typeof g === "string" && g.startsWith("Item") : true;
-        };
-
-        const beforeFiltered = JSON.stringify(lastAppearance.filter(groupFilter));
-        const afterFiltered = JSON.stringify(currentAppearance.filter(groupFilter));
-
-        if (beforeFiltered === afterFiltered && JSON.stringify(lastPose) === JSON.stringify(currentPose)) {
-            snapshotCurrent();
-            return;
-        }
-
-        const beforeSet = new Set(lastAppearance.filter(groupFilter).map((i) => JSON.stringify(i)));
-        const addedItems = currentAppearance
-            .filter(groupFilter)
-            .filter((i) => !beforeSet.has(JSON.stringify(i)));
-
-        const affectedGroups = new Set(addedItems.map((item) => resolveRawGroup(item)).filter(Boolean));
-        for (const group of affectedGroups) {
-            syncItemRemovalToServerAndRoom(group);
-        }
-
-        if (JSON.stringify(lastPose) !== JSON.stringify(currentPose) && typeof ServerSend === "function") {
-            Player.ActivePose = [...lastPose];
-            if (typeof CharacterRefresh === "function") {
-                CharacterRefresh(Player, false);
+        try {
+            if (Date.now() < suppressAuraUntil) {
+                snapshotCurrent();
+                return;
             }
-            ServerSend("ChatRoomCharacterPoseUpdate", { Pose: lastPose });
+            if (!config.enabled || !lastAppearance || typeof ServerAppearanceBundle !== "function") {
+                snapshotCurrent();
+                return;
+            }
+            if (typeof attackerMemberNumber === "number" && config.whiteList.includes(attackerMemberNumber)) {
+                snapshotCurrent();
+                return;
+            }
+
+            const currentAppearance = ServerAppearanceBundle(Player.Appearance);
+            const currentPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
+
+            const groupFilter = (item) => {
+                const g = resolveRawGroup(item);
+                return config.itemsOnly ? typeof g === "string" && g.startsWith("Item") : true;
+            };
+
+            const beforeFiltered = JSON.stringify(lastAppearance.filter(groupFilter));
+            const afterFiltered = JSON.stringify(currentAppearance.filter(groupFilter));
+
+            if (beforeFiltered === afterFiltered && JSON.stringify(lastPose) === JSON.stringify(currentPose)) {
+                snapshotCurrent();
+                return;
+            }
+
+            const beforeSet = new Set(lastAppearance.filter(groupFilter).map((i) => JSON.stringify(i)));
+            const addedItems = currentAppearance
+                .filter(groupFilter)
+                .filter((i) => !beforeSet.has(JSON.stringify(i)));
+
+            const affectedGroups = new Set(addedItems.map((item) => resolveRawGroup(item)).filter(Boolean));
+            for (const group of affectedGroups) {
+                syncItemRemovalToServerAndRoom(group);
+            }
+
+            if (JSON.stringify(lastPose) !== JSON.stringify(currentPose) && typeof ServerSend === "function") {
+                Player.ActivePose = [...lastPose];
+                if (typeof CharacterRefresh === "function") {
+                    CharacterRefresh(Player, false);
+                }
+                ServerSend("ChatRoomCharacterPoseUpdate", { Pose: lastPose });
+            }
+
+            const attacker = findTargetCharacter(attackerMemberNumber);
+            const attackerName = attacker ? getNicknameSafe(attacker) : `Player ${attackerMemberNumber ?? "Unknown"}`;
+            const playerName = getNicknameSafe(Player);
+
+            sendRoomAction(`${attackerName} tried to touch ${playerName}, but ${playerName} was protected by the power of void`);
+
+            const retriableItems = addedItems.filter((item) => resolveRawGroup(item) !== "ItemHandheld");
+            const canRetribute =
+                config.retribution &&
+                attacker &&
+                attacker.MemberNumber !== Player.MemberNumber &&
+                retriableItems.length > 0 &&
+                (typeof ServerChatRoomGetAllowItem !== "function" || ServerChatRoomGetAllowItem(Player, attacker));
+
+            if (canRetribute && typeof ServerAppearanceBundle === "function") {
+                sendRoomAction(`Retribution: Used restraints are returned to ${attackerName}`);
+                ServerSend("ChatRoomCharacterUpdate", {
+                    ID: attacker.OnlineID ?? attacker.AccountName?.replace("Online-", ""),
+                    ActivePose: attacker.ActivePose,
+                    Appearance: ServerAppearanceBundle(attacker.Appearance).concat(retriableItems)
+                });
+            }
+
+            snapshotCurrent();
+        } catch (err) {
+            logError("applySelfRevertAndRetribution", err, { attackerMemberNumber });
         }
-
-        const attacker = findTargetCharacter(attackerMemberNumber);
-        const attackerName = attacker ? getNicknameSafe(attacker) : `Player ${attackerMemberNumber ?? "Unknown"}`;
-        const playerName = getNicknameSafe(Player);
-
-        sendRoomAction(`${attackerName} tried to touch ${playerName}, but ${playerName} was protected by the power of void`);
-
-        const retriableItems = addedItems.filter((item) => resolveRawGroup(item) !== "ItemHandheld");
-        const canRetribute =
-            config.retribution &&
-            attacker &&
-            attacker.MemberNumber !== Player.MemberNumber &&
-            retriableItems.length > 0 &&
-            (typeof ServerChatRoomGetAllowItem !== "function" || ServerChatRoomGetAllowItem(Player, attacker));
-
-        if (canRetribute && typeof ServerAppearanceBundle === "function") {
-            sendRoomAction(`Retribution: Used restraints are returned to ${attackerName}`);
-            ServerSend("ChatRoomCharacterUpdate", {
-                ID: attacker.OnlineID ?? attacker.AccountName?.replace("Online-", ""),
-                ActivePose: attacker.ActivePose,
-                Appearance: ServerAppearanceBundle(attacker.Appearance).concat(retriableItems)
-            });
-        }
-
-        snapshotCurrent();
     }
 
     function scheduleSelfRevert(attackerMemberNumber) {
@@ -225,23 +263,27 @@
     }
 
     function syncEquippedItem(entry, useFullUpdate) {
-        pauseAuraGuard(1200);
-        if (typeof CharacterRefresh === "function") {
-            CharacterRefresh(Player, false);
+        try {
+            pauseAuraGuard(1200);
+            if (typeof CharacterRefresh === "function") {
+                CharacterRefresh(Player, false);
+            }
+            const canUseItemUpdate = Boolean(entry.rawGroup) && typeof ChatRoomCharacterItemUpdate === "function";
+            if (!useFullUpdate && canUseItemUpdate) {
+                ChatRoomCharacterItemUpdate(Player, entry.rawGroup);
+            } else if (typeof ChatRoomCharacterUpdate === "function") {
+                ChatRoomCharacterUpdate(Player);
+            } else if (typeof ServerSend === "function" && typeof ServerAppearanceBundle === "function") {
+                ServerSend("ChatRoomCharacterUpdate", {
+                    ID: Player.OnlineID,
+                    ActivePose: Player.ActivePose,
+                    Appearance: ServerAppearanceBundle(Player.Appearance)
+                });
+            }
+            snapshotCurrent();
+        } catch (err) {
+            logError("syncEquippedItem", err, { groupKey: entry?.groupKey, rawGroup: entry?.rawGroup, useFullUpdate });
         }
-        const canUseItemUpdate = Boolean(entry.rawGroup) && typeof ChatRoomCharacterItemUpdate === "function";
-        if (!useFullUpdate && canUseItemUpdate) {
-            ChatRoomCharacterItemUpdate(Player, entry.rawGroup);
-        } else if (typeof ChatRoomCharacterUpdate === "function") {
-            ChatRoomCharacterUpdate(Player);
-        } else if (typeof ServerSend === "function" && typeof ServerAppearanceBundle === "function") {
-            ServerSend("ChatRoomCharacterUpdate", {
-                ID: Player.OnlineID,
-                ActivePose: Player.ActivePose,
-                Appearance: ServerAppearanceBundle(Player.Appearance)
-            });
-        }
-        snapshotCurrent();
     }
 
     function handleAuraCommand(rawArgs = "") {
@@ -250,6 +292,21 @@
 
         if (sub === "help") {
             sendLocal(getCommandSummary());
+            return;
+        }
+        if (sub === "errors") {
+            if ((parts[1] || "").toLowerCase() === "clear") {
+                errorLogs.length = 0;
+                if (typeof renderErrorLogTabFn === "function") renderErrorLogTabFn();
+                sendLocal("[ChaosAura] Error log cleared.");
+                return;
+            }
+            if (!errorLogs.length) {
+                sendLocal("[ChaosAura] No errors recorded.");
+                return;
+            }
+            const summary = errorLogs.slice(0, 5).map((e) => `[${e.time}] ${e.source}: ${e.message}`).join("\n");
+            sendLocal(`[ChaosAura] Recent errors (${errorLogs.length}):\n${summary}`);
             return;
         }
         if (sub === "on") {
@@ -314,11 +371,26 @@
 
     registerCommands();
 
+    window.addEventListener("error", (event) => {
+        if (event?.filename && !event.filename.includes("aura.js") && !event.filename.includes("chaos-aura")) {
+            return;
+        }
+        logError("window.error", event.error || event.message, {
+            filename: event.filename || null,
+            line: event.lineno || null,
+            col: event.colno || null
+        });
+    });
+
+    window.addEventListener("unhandledrejection", (event) => {
+        logError("unhandledrejection", event.reason);
+    });
+
     if (typeof bcModSDK !== "undefined" && typeof bcModSDK.registerMod === "function") {
         const mod = bcModSDK.registerMod({
             name: "ChaosAuraStandalone",
             fullName: "Chaos Aura Standalone",
-            version: "1.1.1"
+            version: "1.1.2"
         });
 
         mod.hookFunction("ChatRoomSyncItem", 0, (args, next) => {
@@ -412,7 +484,7 @@
             }
             #chaos-aura-panel {
                 position: fixed; right: 16px; bottom: 56px; z-index: 99999;
-                width: 430px; max-height: 76vh; overflow: auto; display: none;
+                width: 440px; max-height: 76vh; overflow: auto; display: none;
                 border-radius: 10px; border: 1px solid #4b5563; background: #0f172a;
                 color: #e5e7eb; font: 12px/1.4 sans-serif; padding: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.5);
             }
@@ -427,7 +499,10 @@
             .ca-panel-input, .ca-panel-textarea { width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 5px; padding: 4px 6px; font-family: monospace; font-size: 11px; }
             .ca-btn { padding: 5px 8px; border-radius: 5px; border: 1px solid #475569; background: #334155; color: #f8fafc; cursor: pointer; font-size: 11px; }
             .ca-btn.primary { background: #16a34a; border-color: #22c55e; }
+            .ca-btn.danger { background: #991b1b; border-color: #dc2626; }
             .ca-muted { color: #94a3b8; font-size: 11px; }
+            .ca-log-item { border-bottom: 1px solid #334155; padding: 6px 0; font-family: monospace; font-size: 11px; word-break: break-word; }
+            .ca-log-item:last-child { border-bottom: none; }
         `;
         document.head.appendChild(style);
 
@@ -440,9 +515,11 @@
                 <div class="ca-tabs">
                     <button class="ca-tab active" data-tab="restraints" type="button">Restraints</button>
                     <button class="ca-tab" data-tab="aura" type="button">Aura Controls</button>
+                    <button class="ca-tab" data-tab="errors" type="button" id="ca-tab-errors-btn">Errors (0)</button>
                 </div>
                 <div id="ca-tab-restraints"></div>
                 <div id="ca-tab-aura" style="display:none;"></div>
+                <div id="ca-tab-errors" style="display:none;"></div>
             </div>
         `;
         document.body.appendChild(root);
@@ -453,8 +530,58 @@
         const dragHandle = document.getElementById("ca-drag-handle");
         const restraintsTab = document.getElementById("ca-tab-restraints");
         const auraTab = document.getElementById("ca-tab-aura");
+        const errorsTab = document.getElementById("ca-tab-errors");
+        const errorsTabBtn = document.getElementById("ca-tab-errors-btn");
 
         let selectedGroupKey = null;
+
+        function updateErrorBadge() {
+            if (errorsTabBtn) {
+                errorsTabBtn.textContent = `Errors (${errorLogs.length})`;
+                errorsTabBtn.style.borderColor = errorLogs.length ? "#ef4444" : "#374151";
+            }
+        }
+
+        function renderErrorLogTab() {
+            updateErrorBadge();
+            if (!errorsTab) return;
+            const listHtml = errorLogs.length
+                ? errorLogs.map((e) => `
+                    <div class="ca-log-item">
+                        <div><strong>${e.source}</strong> <span class="ca-muted">${e.time}</span></div>
+                        <div>${e.message}</div>
+                        ${e.meta ? `<div class="ca-muted">meta: ${JSON.stringify(e.meta)}</div>` : ""}
+                    </div>
+                `).join("")
+                : `<div class="ca-muted">No errors recorded yet.</div>`;
+
+            errorsTab.innerHTML = `
+                <div class="ca-card">
+                    <div class="ca-row">
+                        <button class="ca-btn" id="ca-err-refresh" type="button">Refresh</button>
+                        <button class="ca-btn" id="ca-err-copy" type="button">Copy JSON</button>
+                        <button class="ca-btn danger" id="ca-err-clear" type="button">Clear</button>
+                    </div>
+                    <div style="max-height:320px;overflow:auto;">${listHtml}</div>
+                </div>
+            `;
+
+            document.getElementById("ca-err-refresh").onclick = renderErrorLogTab;
+            document.getElementById("ca-err-clear").onclick = () => {
+                errorLogs.length = 0;
+                renderErrorLogTab();
+            };
+            document.getElementById("ca-err-copy").onclick = async () => {
+                const payload = JSON.stringify(errorLogs, null, 2);
+                try {
+                    await navigator.clipboard.writeText(payload);
+                    sendLocal("[ChaosAura] Error log copied to clipboard.");
+                } catch (err) {
+                    logError("clipboard.writeText", err);
+                }
+            };
+        }
+        renderErrorLogTabFn = renderErrorLogTab;
 
         function renderAuraTab() {
             auraTab.innerHTML = `
@@ -548,49 +675,63 @@
             document.getElementById("ca-refresh-list").onclick = renderRestraintsTab;
 
             document.getElementById("ca-backup").onclick = () => {
-                backups.set(entry.groupKey, structuredClone(item.Property || {}));
-                sendLocal(`[ChaosAura] Backed up ${entry.groupKey}.`);
+                try {
+                    backups.set(entry.groupKey, structuredClone(item.Property || {}));
+                    sendLocal(`[ChaosAura] Backed up ${entry.groupKey}.`);
+                } catch (err) {
+                    logError("backup", err, { groupKey: entry.groupKey });
+                }
             };
 
             document.getElementById("ca-revert").onclick = () => {
-                const snap = backups.get(entry.groupKey);
-                if (!snap) return sendLocal(`[ChaosAura] No backup for ${entry.groupKey}.`);
-                item.Property = structuredClone(snap);
-                syncEquippedItem(entry, document.getElementById("ca-full-sync").checked);
-                renderRestraintsTab();
+                try {
+                    const snap = backups.get(entry.groupKey);
+                    if (!snap) return sendLocal(`[ChaosAura] No backup for ${entry.groupKey}.`);
+                    item.Property = structuredClone(snap);
+                    syncEquippedItem(entry, document.getElementById("ca-full-sync").checked);
+                    renderRestraintsTab();
+                } catch (err) {
+                    logError("revert", err, { groupKey: entry.groupKey });
+                }
             };
 
             document.getElementById("ca-apply").onclick = () => {
-                item.Property = item.Property || {};
-                if (!backups.has(entry.groupKey)) backups.set(entry.groupKey, structuredClone(item.Property));
-
-                const now = Date.now();
-                const wornH = Number(document.getElementById("ca-worn-h").value) || 0;
-                const sinceM = Number(document.getElementById("ca-since-m").value) || 0;
-
-                item.Property.OrgasmCount = Number(document.getElementById("ca-org").value) || 0;
-                item.Property.RuinedOrgasmCount = Number(document.getElementById("ca-ruined").value) || 0;
-                item.Property.TriggerCount = Number(document.getElementById("ca-trig").value) || 0;
-                item.Property.Intensity = Number(document.getElementById("ca-int").value);
-                item.Property.TimeWorn = now - wornH * 3600000;
-                item.Property.TimeSinceLastOrgasm = now - sinceM * 60000;
-                item.Property.PunishOrgasm = document.getElementById("ca-po").checked;
-                item.Property.PunishStandup = document.getElementById("ca-ps").checked;
-                item.Property.PunishStruggle = document.getElementById("ca-pst").checked;
-                item.Property.ShowText = document.getElementById("ca-st").checked;
-
                 try {
-                    const parsedTR = JSON.parse(document.getElementById("ca-tr").value);
-                    if (parsedTR && typeof parsedTR === "object" && !Array.isArray(parsedTR)) {
-                        item.Property.TypeRecord = { ...(item.Property.TypeRecord || {}), ...parsedTR };
-                    }
-                } catch (err) {
-                    console.warn("[ChaosAura] Invalid TypeRecord JSON:", err);
-                }
+                    item.Property = item.Property || {};
+                    if (!backups.has(entry.groupKey)) backups.set(entry.groupKey, structuredClone(item.Property));
 
-                syncEquippedItem(entry, document.getElementById("ca-full-sync").checked);
-                renderRestraintsTab();
-                sendLocal(`[ChaosAura] Updated ${entry.groupKey}.`);
+                    const now = Date.now();
+                    const wornH = Number(document.getElementById("ca-worn-h").value) || 0;
+                    const sinceM = Number(document.getElementById("ca-since-m").value) || 0;
+
+                    item.Property.OrgasmCount = Number(document.getElementById("ca-org").value) || 0;
+                    item.Property.RuinedOrgasmCount = Number(document.getElementById("ca-ruined").value) || 0;
+                    item.Property.TriggerCount = Number(document.getElementById("ca-trig").value) || 0;
+                    item.Property.Intensity = Number(document.getElementById("ca-int").value);
+                    item.Property.TimeWorn = now - wornH * 3600000;
+                    item.Property.TimeSinceLastOrgasm = now - sinceM * 60000;
+                    item.Property.PunishOrgasm = document.getElementById("ca-po").checked;
+                    item.Property.PunishStandup = document.getElementById("ca-ps").checked;
+                    item.Property.PunishStruggle = document.getElementById("ca-pst").checked;
+                    item.Property.ShowText = document.getElementById("ca-st").checked;
+
+                    try {
+                        const parsedTR = JSON.parse(document.getElementById("ca-tr").value);
+                        if (parsedTR && typeof parsedTR === "object" && !Array.isArray(parsedTR)) {
+                            item.Property.TypeRecord = { ...(item.Property.TypeRecord || {}), ...parsedTR };
+                        } else {
+                            logError("TypeRecord.parse", "TypeRecord must be a plain JSON object.");
+                        }
+                    } catch (err) {
+                        logError("TypeRecord.parse", err);
+                    }
+
+                    syncEquippedItem(entry, document.getElementById("ca-full-sync").checked);
+                    renderRestraintsTab();
+                    sendLocal(`[ChaosAura] Updated ${entry.groupKey}.`);
+                } catch (err) {
+                    logError("apply", err, { groupKey: entry.groupKey });
+                }
             };
         }
 
@@ -599,6 +740,7 @@
             if (panel.classList.contains("open")) {
                 renderRestraintsTab();
                 renderAuraTab();
+                renderErrorLogTab();
             }
         };
         closeBtn.onclick = () => panel.classList.remove("open");
@@ -607,10 +749,13 @@
             btn.onclick = () => {
                 document.querySelectorAll(".ca-tab").forEach((b) => b.classList.remove("active"));
                 btn.classList.add("active");
-                const isAura = btn.dataset.tab === "aura";
-                restraintsTab.style.display = isAura ? "none" : "block";
-                auraTab.style.display = isAura ? "block" : "none";
-                if (isAura) renderAuraTab(); else renderRestraintsTab();
+                const tab = btn.dataset.tab;
+                restraintsTab.style.display = tab === "restraints" ? "block" : "none";
+                auraTab.style.display = tab === "aura" ? "block" : "none";
+                errorsTab.style.display = tab === "errors" ? "block" : "none";
+                if (tab === "aura") renderAuraTab();
+                else if (tab === "errors") renderErrorLogTab();
+                else renderRestraintsTab();
             };
         });
 
@@ -630,6 +775,7 @@
             panel.style.top = `${Math.max(0, e.clientY - dragOffset.y)}px`;
         });
         window.addEventListener("mouseup", () => { dragOffset = null; });
+        updateErrorBadge();
     }
 
     if (document.readyState === "loading") {
@@ -640,6 +786,7 @@
 
     window.__chaosAuraConfig = config;
     window.__chaosAuraSnapshot = snapshotCurrent;
-    console.log("[ChaosAura] Standalone v1.1.1 with Overlay UI loaded.");
+    window.__chaosAuraErrors = errorLogs;
+    console.log("[ChaosAura] Standalone v1.1.2 with Overlay UI & Error Log loaded.");
     sendLocal(getCommandSummary());
 })();
