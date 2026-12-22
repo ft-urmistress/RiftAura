@@ -8,22 +8,32 @@
     const config = {
         enabled: true,
         retribution: true,
-        itemsOnly: true, // true = only Item* groups, false = any appearance diff
-        delayMs: 150, // delay after incoming sync before reverting/syncing
-        whiteList: [] // MemberNumbers to ignore, e.g. [12345]
+        itemsOnly: true,
+        delayMs: 150,
+        whiteList: []
     };
 
+    const backups = new Map();
     let lastAppearance = typeof ServerAppearanceBundle === "function"
         ? ServerAppearanceBundle(Player.Appearance)
         : null;
     let lastPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
     let pendingTimer = null;
+    let suppressAuraUntil = 0;
 
     function snapshotCurrent() {
         if (typeof ServerAppearanceBundle === "function") {
             lastAppearance = ServerAppearanceBundle(Player.Appearance);
         }
         lastPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
+    }
+
+    function pauseAuraGuard(ms = 800) {
+        suppressAuraUntil = Date.now() + ms;
+        if (pendingTimer !== null) {
+            clearTimeout(pendingTimer);
+            pendingTimer = null;
+        }
     }
 
     function sendLocal(text) {
@@ -94,6 +104,10 @@
     }
 
     function applySelfRevertAndRetribution(attackerMemberNumber) {
+        if (Date.now() < suppressAuraUntil) {
+            snapshotCurrent();
+            return;
+        }
         if (!config.enabled || !lastAppearance || typeof ServerAppearanceBundle !== "function") {
             snapshotCurrent();
             return;
@@ -162,6 +176,10 @@
     }
 
     function scheduleSelfRevert(attackerMemberNumber) {
+        if (Date.now() < suppressAuraUntil) {
+            snapshotCurrent();
+            return;
+        }
         if (!config.enabled) {
             snapshotCurrent();
             return;
@@ -175,6 +193,30 @@
         }, Math.max(0, Number(config.delayMs) || 0));
     }
 
+    function getEquippedItems() {
+        if (!Array.isArray(Player?.Appearance)) return [];
+        return Player.Appearance.filter((item) => item && typeof item.Group === "string" && item.Group.startsWith("Item"));
+    }
+
+    function syncEquippedItem(item, useFullUpdate) {
+        pauseAuraGuard(1200);
+        if (typeof CharacterRefresh === "function") {
+            CharacterRefresh(Player, false);
+        }
+        if (useFullUpdate && typeof ChatRoomCharacterUpdate === "function") {
+            ChatRoomCharacterUpdate(Player);
+        } else if (typeof ChatRoomCharacterItemUpdate === "function") {
+            ChatRoomCharacterItemUpdate(Player, item.Group);
+        } else if (typeof ServerSend === "function" && typeof ServerAppearanceBundle === "function") {
+            ServerSend("ChatRoomCharacterUpdate", {
+                ID: Player.OnlineID,
+                ActivePose: Player.ActivePose,
+                Appearance: ServerAppearanceBundle(Player.Appearance)
+            });
+        }
+        snapshotCurrent();
+    }
+
     function handleAuraCommand(rawArgs = "") {
         const parts = rawArgs.trim().split(/\s+/).filter(Boolean);
         const sub = (parts[0] || "help").toLowerCase();
@@ -183,68 +225,50 @@
             sendLocal(getCommandSummary());
             return;
         }
-
         if (sub === "on") {
             config.enabled = true;
             snapshotCurrent();
             sendLocal("[ChaosAura] Enabled and re-snapshotted current appearance.");
             return;
         }
-
         if (sub === "off") {
             config.enabled = false;
             sendLocal("[ChaosAura] Disabled.");
             return;
         }
-
         if (sub === "snapshot") {
             snapshotCurrent();
             sendLocal("[ChaosAura] Snapshot updated to current appearance and pose.");
             return;
         }
-
         if (sub === "retribution") {
             const mode = (parts[1] || "").toLowerCase();
-            if (mode === "on") {
-                config.retribution = true;
-            } else if (mode === "off") {
-                config.retribution = false;
-            } else {
-                config.retribution = !config.retribution;
-            }
+            config.retribution = mode === "on" ? true : mode === "off" ? false : !config.retribution;
             sendLocal(`[ChaosAura] Retribution is now ${config.retribution ? "ON" : "OFF"}.`);
             return;
         }
-
         if (sub === "whitelist") {
             const action = (parts[1] || "list").toLowerCase();
             const id = Number(parts[2]);
-
             if (action === "list") {
                 sendLocal(`[ChaosAura] Whitelist: ${config.whiteList.length ? config.whiteList.join(", ") : "(empty)"}`);
                 return;
             }
-
             if (!Number.isInteger(id) || id <= 0) {
                 sendLocal("[ChaosAura] Please provide a valid numeric MemberNumber, e.g. /aura whitelist add 12345");
                 return;
             }
-
             if (action === "add") {
-                if (!config.whiteList.includes(id)) {
-                    config.whiteList.push(id);
-                }
+                if (!config.whiteList.includes(id)) config.whiteList.push(id);
                 sendLocal(`[ChaosAura] Added ${id} to whitelist.`);
                 return;
             }
-
             if (action === "remove") {
                 config.whiteList = config.whiteList.filter((x) => x !== id);
                 sendLocal(`[ChaosAura] Removed ${id} from whitelist.`);
                 return;
             }
         }
-
         sendLocal(getCommandSummary());
     }
 
@@ -267,7 +291,7 @@
         const mod = bcModSDK.registerMod({
             name: "ChaosAuraStandalone",
             fullName: "Chaos Aura Standalone",
-            version: "1.0.6"
+            version: "1.1.0"
         });
 
         mod.hookFunction("ChatRoomSyncItem", 0, (args, next) => {
@@ -304,8 +328,7 @@
         mod.hookFunction("CommandParse", 0, (args, next) => {
             const input = typeof args?.[0] === "string" ? args[0].trim() : "";
             if (/^\/aura(?:\s|$)/i.test(input)) {
-                const rest = input.replace(/^\/aura/i, "");
-                handleAuraCommand(rest);
+                handleAuraCommand(input.replace(/^\/aura/i, ""));
                 return;
             }
             return next(args);
@@ -324,7 +347,6 @@
                 return ret;
             };
         }
-
         const origSyncSingle = window.ChatRoomSyncSingle;
         if (typeof origSyncSingle === "function") {
             window.ChatRoomSyncSingle = function (...args) {
@@ -338,14 +360,12 @@
                 return ret;
             };
         }
-
         const origCommandParse = window.CommandParse;
         if (typeof origCommandParse === "function") {
             window.CommandParse = function (...args) {
                 const input = typeof args?.[0] === "string" ? args[0].trim() : "";
                 if (/^\/aura(?:\s|$)/i.test(input)) {
-                    const rest = input.replace(/^\/aura/i, "");
-                    handleAuraCommand(rest);
+                    handleAuraCommand(input.replace(/^\/aura/i, ""));
                     return;
                 }
                 return origCommandParse.apply(this, args);
@@ -353,8 +373,245 @@
         }
     }
 
+    function mountOverlayUI() {
+        if (document.getElementById("chaos-aura-overlay-root")) return;
+
+        const style = document.createElement("style");
+        style.textContent = `
+            #chaos-aura-toggle {
+                position: fixed; right: 16px; bottom: 16px; z-index: 99999;
+                padding: 8px 12px; border-radius: 8px; border: 1px solid #6b7280;
+                background: #111827; color: #f9fafb; font: 600 12px/1.2 sans-serif; cursor: pointer;
+            }
+            #chaos-aura-panel {
+                position: fixed; right: 16px; bottom: 56px; z-index: 99999;
+                width: 420px; max-height: 76vh; overflow: auto; display: none;
+                border-radius: 10px; border: 1px solid #4b5563; background: #0f172a;
+                color: #e5e7eb; font: 12px/1.4 sans-serif; padding: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.5);
+            }
+            #chaos-aura-panel.open { display: block; }
+            #chaos-aura-panel h3 { margin: 0 0 8px; font-size: 14px; display: flex; justify-content: space-between; cursor: move; }
+            .ca-tabs { display: flex; gap: 6px; margin-bottom: 10px; }
+            .ca-tab { flex: 1; padding: 6px; border: 1px solid #374151; background: #1f2937; color: #e5e7eb; border-radius: 6px; cursor: pointer; }
+            .ca-tab.active { background: #2563eb; border-color: #3b82f6; }
+            .ca-row { display: flex; gap: 6px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
+            .ca-card { border: 1px solid #334155; border-radius: 8px; padding: 8px; margin-bottom: 8px; background: #1e293b; }
+            .ca-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+            .ca-panel-input, .ca-panel-textarea { width: 100%; box-sizing: border-box; background: #0f172a; color: #f8fafc; border: 1px solid #475569; border-radius: 5px; padding: 4px 6px; font-family: monospace; font-size: 11px; }
+            .ca-btn { padding: 5px 8px; border-radius: 5px; border: 1px solid #475569; background: #334155; color: #f8fafc; cursor: pointer; font-size: 11px; }
+            .ca-btn.primary { background: #16a34a; border-color: #22c55e; }
+            .ca-muted { color: #94a3b8; font-size: 11px; }
+        `;
+        document.head.appendChild(style);
+
+        const root = document.createElement("div");
+        root.id = "chaos-aura-overlay-root";
+        root.innerHTML = `
+            <button id="chaos-aura-toggle" type="button">Aura & Restraints</button>
+            <div id="chaos-aura-panel">
+                <h3 id="ca-drag-handle"><span>Chaos Aura & Restraints</span><button id="ca-close" class="ca-btn" type="button">X</button></h3>
+                <div class="ca-tabs">
+                    <button class="ca-tab active" data-tab="restraints" type="button">Restraints</button>
+                    <button class="ca-tab" data-tab="aura" type="button">Aura Controls</button>
+                </div>
+                <div id="ca-tab-restraints"></div>
+                <div id="ca-tab-aura" style="display:none;"></div>
+            </div>
+        `;
+        document.body.appendChild(root);
+
+        const toggleBtn = document.getElementById("chaos-aura-toggle");
+        const panel = document.getElementById("chaos-aura-panel");
+        const closeBtn = document.getElementById("ca-close");
+        const dragHandle = document.getElementById("ca-drag-handle");
+        const restraintsTab = document.getElementById("ca-tab-restraints");
+        const auraTab = document.getElementById("ca-tab-aura");
+
+        let selectedGroup = null;
+
+        function renderAuraTab() {
+            auraTab.innerHTML = `
+                <div class="ca-card">
+                    <div class="ca-row">
+                        <label><input type="checkbox" id="ca-enabled" ${config.enabled ? "checked" : ""}> Aura Enabled</label>
+                        <label><input type="checkbox" id="ca-retrib" ${config.retribution ? "checked" : ""}> Retribution</label>
+                        <label><input type="checkbox" id="ca-itemsonly" ${config.itemsOnly ? "checked" : ""}> Items Only</label>
+                    </div>
+                    <div class="ca-row">
+                        <button class="ca-btn" id="ca-snap" type="button">Snapshot Now</button>
+                        <span class="ca-muted">Whitelist: ${config.whiteList.join(", ") || "(none)"}</span>
+                    </div>
+                    <div class="ca-row">
+                        <input id="ca-wl-id" class="ca-panel-input" style="width:140px;" placeholder="MemberNumber">
+                        <button class="ca-btn" id="ca-wl-add" type="button">Add</button>
+                        <button class="ca-btn" id="ca-wl-rem" type="button">Remove</button>
+                    </div>
+                </div>
+            `;
+            document.getElementById("ca-enabled").onchange = (e) => { config.enabled = e.target.checked; if (config.enabled) snapshotCurrent(); };
+            document.getElementById("ca-retrib").onchange = (e) => { config.retribution = e.target.checked; };
+            document.getElementById("ca-itemsonly").onchange = (e) => { config.itemsOnly = e.target.checked; };
+            document.getElementById("ca-snap").onclick = () => { snapshotCurrent(); sendLocal("[ChaosAura] Snapshotted."); };
+            document.getElementById("ca-wl-add").onclick = () => {
+                const n = Number(document.getElementById("ca-wl-id").value);
+                if (Number.isInteger(n) && n > 0 && !config.whiteList.includes(n)) config.whiteList.push(n);
+                renderAuraTab();
+            };
+            document.getElementById("ca-wl-rem").onclick = () => {
+                const n = Number(document.getElementById("ca-wl-id").value);
+                config.whiteList = config.whiteList.filter((x) => x !== n);
+                renderAuraTab();
+            };
+        }
+
+        function renderRestraintsTab() {
+            const items = getEquippedItems();
+            if (!selectedGroup && items[0]) selectedGroup = items[0].Group;
+            const item = items.find((i) => i.Group === selectedGroup) || items[0] || null;
+            const p = item?.Property || {};
+
+            const optionsHtml = items.map((i) =>
+                `<option value="${i.Group}" ${item && i.Group === item.Group ? "selected" : ""}>${i.Group} — ${i.Asset?.Name || "Unknown"}</option>`
+            ).join("");
+
+            if (!item) {
+                restraintsTab.innerHTML = `<div class="ca-card ca-muted">No Item* restraints equipped on Player.</div>`;
+                return;
+            }
+
+            const trJson = JSON.stringify(p.TypeRecord || {}, null, 2);
+            restraintsTab.innerHTML = `
+                <div class="ca-card">
+                    <div class="ca-row">
+                        <select id="ca-item-select" class="ca-panel-input">${optionsHtml}</select>
+                        <button class="ca-btn" id="ca-refresh-list" type="button">Refresh</button>
+                    </div>
+                    <div class="ca-muted">Asset: ${item.Asset?.Name || "?"} | Has Property: ${Boolean(item.Property)}</div>
+                </div>
+                <div class="ca-card">
+                    <div class="ca-grid">
+                        <label>OrgasmCount<input id="ca-org" class="ca-panel-input" type="number" value="${p.OrgasmCount ?? 0}"></label>
+                        <label>RuinedOrgasmCount<input id="ca-ruined" class="ca-panel-input" type="number" value="${p.RuinedOrgasmCount ?? 0}"></label>
+                        <label>TriggerCount<input id="ca-trig" class="ca-panel-input" type="number" value="${p.TriggerCount ?? 0}"></label>
+                        <label>Intensity<input id="ca-int" class="ca-panel-input" type="number" value="${p.Intensity ?? -1}"></label>
+                        <label>Hours Worn<input id="ca-worn-h" class="ca-panel-input" type="number" step="0.5" value="${p.TimeWorn ? ((Date.now() - p.TimeWorn) / 3600000).toFixed(1) : 0}"></label>
+                        <label>Mins Since Orgasm<input id="ca-since-m" class="ca-panel-input" type="number" step="1" value="${p.TimeSinceLastOrgasm ? ((Date.now() - p.TimeSinceLastOrgasm) / 60000).toFixed(0) : 0}"></label>
+                    </div>
+                    <div class="ca-row">
+                        <label><input type="checkbox" id="ca-po" ${p.PunishOrgasm ? "checked" : ""}> PunishOrgasm</label>
+                        <label><input type="checkbox" id="ca-ps" ${p.PunishStandup ? "checked" : ""}> PunishStandup</label>
+                        <label><input type="checkbox" id="ca-pst" ${p.PunishStruggle ? "checked" : ""}> PunishStruggle</label>
+                        <label><input type="checkbox" id="ca-st" ${p.ShowText !== false ? "checked" : ""}> ShowText</label>
+                    </div>
+                    <label class="ca-muted">TypeRecord (merged with existing keys)</label>
+                    <textarea id="ca-tr" class="ca-panel-textarea" rows="5">${trJson}</textarea>
+                    <div class="ca-row">
+                        <label><input type="checkbox" id="ca-full-sync"> Full ChatRoomCharacterUpdate</label>
+                    </div>
+                    <div class="ca-row">
+                        <button class="ca-btn primary" id="ca-apply" type="button">Apply & Sync</button>
+                        <button class="ca-btn" id="ca-backup" type="button">Save Backup</button>
+                        <button class="ca-btn" id="ca-revert" type="button">Revert Backup</button>
+                    </div>
+                </div>
+            `;
+
+            document.getElementById("ca-item-select").onchange = (e) => { selectedGroup = e.target.value; renderRestraintsTab(); };
+            document.getElementById("ca-refresh-list").onclick = renderRestraintsTab;
+
+            document.getElementById("ca-backup").onclick = () => {
+                backups.set(item.Group, structuredClone(item.Property || {}));
+                sendLocal(`[ChaosAura] Backed up ${item.Group}.`);
+            };
+
+            document.getElementById("ca-revert").onclick = () => {
+                const snap = backups.get(item.Group);
+                if (!snap) return sendLocal(`[ChaosAura] No backup for ${item.Group}.`);
+                item.Property = structuredClone(snap);
+                syncEquippedItem(item, document.getElementById("ca-full-sync").checked);
+                renderRestraintsTab();
+            };
+
+            document.getElementById("ca-apply").onclick = () => {
+                item.Property = item.Property || {};
+                if (!backups.has(item.Group)) backups.set(item.Group, structuredClone(item.Property));
+
+                const now = Date.now();
+                const wornH = Number(document.getElementById("ca-worn-h").value) || 0;
+                const sinceM = Number(document.getElementById("ca-since-m").value) || 0;
+
+                item.Property.OrgasmCount = Number(document.getElementById("ca-org").value) || 0;
+                item.Property.RuinedOrgasmCount = Number(document.getElementById("ca-ruined").value) || 0;
+                item.Property.TriggerCount = Number(document.getElementById("ca-trig").value) || 0;
+                item.Property.Intensity = Number(document.getElementById("ca-int").value);
+                item.Property.TimeWorn = now - wornH * 3600000;
+                item.Property.TimeSinceLastOrgasm = now - sinceM * 60000;
+                item.Property.PunishOrgasm = document.getElementById("ca-po").checked;
+                item.Property.PunishStandup = document.getElementById("ca-ps").checked;
+                item.Property.PunishStruggle = document.getElementById("ca-pst").checked;
+                item.Property.ShowText = document.getElementById("ca-st").checked;
+
+                try {
+                    const parsedTR = JSON.parse(document.getElementById("ca-tr").value);
+                    if (parsedTR && typeof parsedTR === "object" && !Array.isArray(parsedTR)) {
+                        item.Property.TypeRecord = { ...(item.Property.TypeRecord || {}), ...parsedTR };
+                    }
+                } catch (err) {
+                    console.warn("[ChaosAura] Invalid TypeRecord JSON:", err);
+                }
+
+                syncEquippedItem(item, document.getElementById("ca-full-sync").checked);
+                renderRestraintsTab();
+                sendLocal(`[ChaosAura] Updated ${item.Group}.`);
+            };
+        }
+
+        toggleBtn.onclick = () => {
+            panel.classList.toggle("open");
+            if (panel.classList.contains("open")) {
+                renderRestraintsTab();
+                renderAuraTab();
+            }
+        };
+        closeBtn.onclick = () => panel.classList.remove("open");
+
+        document.querySelectorAll(".ca-tab").forEach((btn) => {
+            btn.onclick = () => {
+                document.querySelectorAll(".ca-tab").forEach((b) => b.classList.remove("active"));
+                btn.classList.add("active");
+                const isAura = btn.dataset.tab === "aura";
+                restraintsTab.style.display = isAura ? "none" : "block";
+                auraTab.style.display = isAura ? "block" : "none";
+                if (isAura) renderAuraTab(); else renderRestraintsTab();
+            };
+        });
+
+        let dragOffset = null;
+        dragHandle.onmousedown = (e) => {
+            if (e.target === closeBtn) return;
+            const rect = panel.getBoundingClientRect();
+            dragOffset = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+            panel.style.right = "auto";
+            panel.style.bottom = "auto";
+            panel.style.left = `${rect.left}px`;
+            panel.style.top = `${rect.top}px`;
+        };
+        window.addEventListener("mousemove", (e) => {
+            if (!dragOffset) return;
+            panel.style.left = `${Math.max(0, e.clientX - dragOffset.x)}px`;
+            panel.style.top = `${Math.max(0, e.clientY - dragOffset.y)}px`;
+        });
+        window.addEventListener("mouseup", () => { dragOffset = null; });
+    }
+
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", mountOverlayUI);
+    } else {
+        mountOverlayUI();
+    }
+
     window.__chaosAuraConfig = config;
     window.__chaosAuraSnapshot = snapshotCurrent;
-    console.log("[ChaosAura] Standalone v1.0.6 loaded.");
+    console.log("[ChaosAura] Standalone v1.1.0 with Overlay UI loaded.");
     sendLocal(getCommandSummary());
 })();
