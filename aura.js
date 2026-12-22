@@ -83,6 +83,19 @@
         return c.Nickname || c.Name || `Player ${c.MemberNumber ?? "Unknown"}`;
     }
 
+    function resolveRawGroup(item) {
+        if (!item) return "";
+        if (typeof item.Group === "string" && item.Group) return item.Group;
+        if (typeof item.Asset?.Group === "string" && item.Asset.Group) return item.Asset.Group;
+        if (typeof item.Asset?.Group?.Name === "string" && item.Asset.Group.Name) return item.Asset.Group.Name;
+        return "";
+    }
+
+    function getItemGroupKey(item, index = 0) {
+        const raw = resolveRawGroup(item);
+        return raw || `${item?.Asset?.Name || "Item"}#${index}`;
+    }
+
     function syncItemRemovalToServerAndRoom(itemGroup) {
         if (typeof InventoryRemove === "function") {
             InventoryRemove(Player, itemGroup, false);
@@ -90,7 +103,7 @@
         if (typeof CharacterRefresh === "function") {
             CharacterRefresh(Player, false);
         }
-        if (typeof ChatRoomCharacterItemUpdate === "function") {
+        if (itemGroup && typeof ChatRoomCharacterItemUpdate === "function") {
             ChatRoomCharacterItemUpdate(Player, itemGroup);
         } else if (typeof ServerSend === "function") {
             ServerSend("ChatRoomCharacterUpdate", {
@@ -120,8 +133,10 @@
         const currentAppearance = ServerAppearanceBundle(Player.Appearance);
         const currentPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
 
-        const groupFilter = (item) =>
-            config.itemsOnly ? typeof item.Group === "string" && item.Group.startsWith("Item") : true;
+        const groupFilter = (item) => {
+            const g = resolveRawGroup(item);
+            return config.itemsOnly ? typeof g === "string" && g.startsWith("Item") : true;
+        };
 
         const beforeFiltered = JSON.stringify(lastAppearance.filter(groupFilter));
         const afterFiltered = JSON.stringify(currentAppearance.filter(groupFilter));
@@ -136,7 +151,7 @@
             .filter(groupFilter)
             .filter((i) => !beforeSet.has(JSON.stringify(i)));
 
-        const affectedGroups = new Set(addedItems.map((item) => item.Group));
+        const affectedGroups = new Set(addedItems.map((item) => resolveRawGroup(item)).filter(Boolean));
         for (const group of affectedGroups) {
             syncItemRemovalToServerAndRoom(group);
         }
@@ -155,7 +170,7 @@
 
         sendRoomAction(`${attackerName} tried to touch ${playerName}, but ${playerName} was protected by the power of void`);
 
-        const retriableItems = addedItems.filter((item) => item.Group !== "ItemHandheld");
+        const retriableItems = addedItems.filter((item) => resolveRawGroup(item) !== "ItemHandheld");
         const canRetribute =
             config.retribution &&
             attacker &&
@@ -195,18 +210,30 @@
 
     function getEquippedItems() {
         if (!Array.isArray(Player?.Appearance)) return [];
-        return Player.Appearance.filter((item) => item && typeof item.Group === "string" && item.Group.startsWith("Item"));
+        return Player.Appearance
+            .map((item, index) => ({
+                item,
+                index,
+                rawGroup: resolveRawGroup(item),
+                groupKey: getItemGroupKey(item, index)
+            }))
+            .filter(({ item, rawGroup }) => {
+                if (!item || !item.Asset?.Name) return false;
+                if (rawGroup.startsWith("Item")) return true;
+                return Boolean(item.Property && typeof item.Property === "object");
+            });
     }
 
-    function syncEquippedItem(item, useFullUpdate) {
+    function syncEquippedItem(entry, useFullUpdate) {
         pauseAuraGuard(1200);
         if (typeof CharacterRefresh === "function") {
             CharacterRefresh(Player, false);
         }
-        if (useFullUpdate && typeof ChatRoomCharacterUpdate === "function") {
+        const canUseItemUpdate = Boolean(entry.rawGroup) && typeof ChatRoomCharacterItemUpdate === "function";
+        if (!useFullUpdate && canUseItemUpdate) {
+            ChatRoomCharacterItemUpdate(Player, entry.rawGroup);
+        } else if (typeof ChatRoomCharacterUpdate === "function") {
             ChatRoomCharacterUpdate(Player);
-        } else if (typeof ChatRoomCharacterItemUpdate === "function") {
-            ChatRoomCharacterItemUpdate(Player, item.Group);
         } else if (typeof ServerSend === "function" && typeof ServerAppearanceBundle === "function") {
             ServerSend("ChatRoomCharacterUpdate", {
                 ID: Player.OnlineID,
@@ -291,7 +318,7 @@
         const mod = bcModSDK.registerMod({
             name: "ChaosAuraStandalone",
             fullName: "Chaos Aura Standalone",
-            version: "1.1.0"
+            version: "1.1.1"
         });
 
         mod.hookFunction("ChatRoomSyncItem", 0, (args, next) => {
@@ -385,7 +412,7 @@
             }
             #chaos-aura-panel {
                 position: fixed; right: 16px; bottom: 56px; z-index: 99999;
-                width: 420px; max-height: 76vh; overflow: auto; display: none;
+                width: 430px; max-height: 76vh; overflow: auto; display: none;
                 border-radius: 10px; border: 1px solid #4b5563; background: #0f172a;
                 color: #e5e7eb; font: 12px/1.4 sans-serif; padding: 12px; box-shadow: 0 12px 32px rgba(0,0,0,.5);
             }
@@ -427,7 +454,7 @@
         const restraintsTab = document.getElementById("ca-tab-restraints");
         const auraTab = document.getElementById("ca-tab-aura");
 
-        let selectedGroup = null;
+        let selectedGroupKey = null;
 
         function renderAuraTab() {
             auraTab.innerHTML = `
@@ -465,17 +492,18 @@
         }
 
         function renderRestraintsTab() {
-            const items = getEquippedItems();
-            if (!selectedGroup && items[0]) selectedGroup = items[0].Group;
-            const item = items.find((i) => i.Group === selectedGroup) || items[0] || null;
+            const entries = getEquippedItems();
+            if (!selectedGroupKey && entries[0]) selectedGroupKey = entries[0].groupKey;
+            const entry = entries.find((e) => e.groupKey === selectedGroupKey) || entries[0] || null;
+            const item = entry?.item || null;
             const p = item?.Property || {};
 
-            const optionsHtml = items.map((i) =>
-                `<option value="${i.Group}" ${item && i.Group === item.Group ? "selected" : ""}>${i.Group} — ${i.Asset?.Name || "Unknown"}</option>`
+            const optionsHtml = entries.map((e) =>
+                `<option value="${e.groupKey}" ${entry && e.groupKey === entry.groupKey ? "selected" : ""}>${e.groupKey} — ${e.item.Asset?.Name || "Unknown"}</option>`
             ).join("");
 
-            if (!item) {
-                restraintsTab.innerHTML = `<div class="ca-card ca-muted">No Item* restraints equipped on Player.</div>`;
+            if (!entry || !item) {
+                restraintsTab.innerHTML = `<div class="ca-card ca-muted">No restraints/items with Property found on Player.</div>`;
                 return;
             }
 
@@ -486,7 +514,7 @@
                         <select id="ca-item-select" class="ca-panel-input">${optionsHtml}</select>
                         <button class="ca-btn" id="ca-refresh-list" type="button">Refresh</button>
                     </div>
-                    <div class="ca-muted">Asset: ${item.Asset?.Name || "?"} | Has Property: ${Boolean(item.Property)}</div>
+                    <div class="ca-muted">Asset: ${item.Asset?.Name || "?"} | Raw Group: ${entry.rawGroup || "(none)"}</div>
                 </div>
                 <div class="ca-card">
                     <div class="ca-grid">
@@ -506,7 +534,7 @@
                     <label class="ca-muted">TypeRecord (merged with existing keys)</label>
                     <textarea id="ca-tr" class="ca-panel-textarea" rows="5">${trJson}</textarea>
                     <div class="ca-row">
-                        <label><input type="checkbox" id="ca-full-sync"> Full ChatRoomCharacterUpdate</label>
+                        <label><input type="checkbox" id="ca-full-sync" ${!entry.rawGroup ? "checked" : ""}> Full ChatRoomCharacterUpdate</label>
                     </div>
                     <div class="ca-row">
                         <button class="ca-btn primary" id="ca-apply" type="button">Apply & Sync</button>
@@ -516,25 +544,25 @@
                 </div>
             `;
 
-            document.getElementById("ca-item-select").onchange = (e) => { selectedGroup = e.target.value; renderRestraintsTab(); };
+            document.getElementById("ca-item-select").onchange = (e) => { selectedGroupKey = e.target.value; renderRestraintsTab(); };
             document.getElementById("ca-refresh-list").onclick = renderRestraintsTab;
 
             document.getElementById("ca-backup").onclick = () => {
-                backups.set(item.Group, structuredClone(item.Property || {}));
-                sendLocal(`[ChaosAura] Backed up ${item.Group}.`);
+                backups.set(entry.groupKey, structuredClone(item.Property || {}));
+                sendLocal(`[ChaosAura] Backed up ${entry.groupKey}.`);
             };
 
             document.getElementById("ca-revert").onclick = () => {
-                const snap = backups.get(item.Group);
-                if (!snap) return sendLocal(`[ChaosAura] No backup for ${item.Group}.`);
+                const snap = backups.get(entry.groupKey);
+                if (!snap) return sendLocal(`[ChaosAura] No backup for ${entry.groupKey}.`);
                 item.Property = structuredClone(snap);
-                syncEquippedItem(item, document.getElementById("ca-full-sync").checked);
+                syncEquippedItem(entry, document.getElementById("ca-full-sync").checked);
                 renderRestraintsTab();
             };
 
             document.getElementById("ca-apply").onclick = () => {
                 item.Property = item.Property || {};
-                if (!backups.has(item.Group)) backups.set(item.Group, structuredClone(item.Property));
+                if (!backups.has(entry.groupKey)) backups.set(entry.groupKey, structuredClone(item.Property));
 
                 const now = Date.now();
                 const wornH = Number(document.getElementById("ca-worn-h").value) || 0;
@@ -560,9 +588,9 @@
                     console.warn("[ChaosAura] Invalid TypeRecord JSON:", err);
                 }
 
-                syncEquippedItem(item, document.getElementById("ca-full-sync").checked);
+                syncEquippedItem(entry, document.getElementById("ca-full-sync").checked);
                 renderRestraintsTab();
-                sendLocal(`[ChaosAura] Updated ${item.Group}.`);
+                sendLocal(`[ChaosAura] Updated ${entry.groupKey}.`);
             };
         }
 
@@ -612,6 +640,6 @@
 
     window.__chaosAuraConfig = config;
     window.__chaosAuraSnapshot = snapshotCurrent;
-    console.log("[ChaosAura] Standalone v1.1.0 with Overlay UI loaded.");
+    console.log("[ChaosAura] Standalone v1.1.1 with Overlay UI loaded.");
     sendLocal(getCommandSummary());
 })();
