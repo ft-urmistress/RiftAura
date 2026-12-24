@@ -1,0 +1,8 @@
+{
+  "name": "riftaura",
+  "version": "2.0.0",
+  "private": true,
+  "scripts": { "build": "esbuild src/main.js --bundle --format=iife --charset=utf8 --outfile=aura.js" },
+  "dependencies": { "bondage-club-mod-sdk": "1.2.0" },
+  "devDependencies": { "esbuild": "0.25.0" }
+}

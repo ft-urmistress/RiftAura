@@ -1,0 +1,91 @@
+import { logError, escapeHtml } from "../core.js";
+import { exportCode, applyCode } from "../appearance.js";
+import { data, saveData } from "../storage.js";
+
+export function mountWardrobe(el) {
+    let status = "";
+    let code = "";
+    let name = "";
+    const opts = { clothes: true, restraints: true, keepLocks: false };
+
+    function render() {
+        const names = Object.keys(data.outfits).sort();
+        const box = (k, label) => `<label><input type="checkbox" data-opt="${k}" ${opts[k] ? "checked" : ""}> ${label}</label>`;
+        el.innerHTML = `
+            <div class="ca-card">
+                <div class="ca-row">${box("clothes", "Clothes")}${box("restraints", "Restraints & items")}${box("keepLocks", "Apply locks")}</div>
+                <textarea class="ca-panel-textarea" id="ra-code" rows="4" placeholder="Appearance code (works with BCX / wardrobe codes)">${escapeHtml(code)}</textarea>
+                <div class="ca-row">
+                    <button class="ca-btn" data-act="export" type="button">Export current</button>
+                    <button class="ca-btn" data-act="copy" type="button">Copy</button>
+                    <button class="ca-btn primary" data-act="import" type="button">Import & wear</button>
+                </div>
+                <div class="ca-muted">${escapeHtml(status)}</div>
+            </div>
+            <div class="ca-card">
+                <div class="ca-row">
+                    <input class="ca-panel-input" id="ra-name" maxlength="40" style="width:200px" placeholder="Outfit name" value="${escapeHtml(name)}">
+                    <button class="ca-btn" data-act="save" type="button">Save to account</button>
+                </div>
+                <div class="ca-muted">Saved outfits (${names.length}). "Wear" uses the checkboxes.</div>
+                ${names.map((n) => `<div class="ca-row">
+                    <span style="flex:1">${escapeHtml(n)}</span>
+                    <button class="ca-btn primary" data-act="wear" data-name="${escapeHtml(n)}" type="button">Wear</button>
+                    <button class="ca-btn" data-act="load" data-name="${escapeHtml(n)}" type="button">Code</button>
+                    <button class="ca-btn danger" data-act="delete" data-name="${escapeHtml(n)}" type="button">Delete</button>
+                </div>`).join("")}
+            </div>`;
+
+        el.querySelector("#ra-code").oninput = (e) => { code = e.target.value; };
+        el.querySelector("#ra-name").oninput = (e) => { name = e.target.value; };
+        el.querySelectorAll("[data-opt]").forEach((c) => { c.onchange = () => { opts[c.dataset.opt] = c.checked; }; });
+        el.querySelectorAll("[data-act]").forEach((b) => { b.onclick = () => act(b); });
+    }
+
+    // Keeps the old value if the account write is refused
+    function store(key, value) {
+        const had = Object.hasOwn(data.outfits, key);
+        const old = data.outfits[key];
+        if (value === undefined) delete data.outfits[key];
+        else data.outfits[key] = value;
+        if (saveData()) return true;
+        if (had) data.outfits[key] = old;
+        else delete data.outfits[key];
+        return false;
+    }
+
+    let armed = null;
+    async function act(btn) {
+        const { act: action, name: target } = btn.dataset;
+        try {
+            const confirmKey = action === "delete" ? `delete:${target}`
+                : action === "save" && Object.hasOwn(data.outfits, name.trim()) ? `save:${name.trim()}` : null;
+            if (confirmKey && armed !== confirmKey) {
+                armed = confirmKey;
+                btn.textContent = action === "save" ? "Click again to overwrite" : "Click again";
+                return;
+            }
+            armed = null;
+
+            if (action === "export") { code = exportCode(opts); status = "Exported."; }
+            if (action === "copy") { await navigator.clipboard.writeText(code); status = "Copied."; }
+            if (action === "import" || action === "wear") {
+                const r = applyCode(action === "wear" ? data.outfits[target] : code, opts, opts.keepLocks);
+                status = `Applied ${r.added} item(s)` + (r.skipped ? `, skipped ${r.skipped} behind locks or duplicates.` : ".");
+            }
+            if (action === "load") { code = data.outfits[target]; name = target; status = "Code loaded."; }
+            if (action === "save") {
+                const key = name.trim();
+                if (!key || key === "__proto__") throw new Error("Enter another outfit name.");
+                status = store(key, exportCode(opts)) ? `Saved "${key}".` : "Not saved: account storage limit or unreadable old data.";
+            }
+            if (action === "delete") status = store(target, undefined) ? `Deleted "${target}".` : "Could not delete.";
+        } catch (err) {
+            status = err.message;
+            logError("wardrobe", err, { action });
+        }
+        render();
+    }
+
+    render();
+}

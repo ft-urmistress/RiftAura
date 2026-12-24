@@ -1,516 +1,882 @@
 (() => {
-    if (window.__chaosAuraStandaloneInstalled) {
-        console.warn("[ChaosAura] Already installed.");
-        return;
+  var __create = Object.create;
+  var __defProp = Object.defineProperty;
+  var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
+  var __getOwnPropNames = Object.getOwnPropertyNames;
+  var __getProtoOf = Object.getPrototypeOf;
+  var __hasOwnProp = Object.prototype.hasOwnProperty;
+  var __commonJS = (cb, mod) => function __require() {
+    return mod || (0, cb[__getOwnPropNames(cb)[0]])((mod = { exports: {} }).exports, mod), mod.exports;
+  };
+  var __copyProps = (to, from, except, desc) => {
+    if (from && typeof from === "object" || typeof from === "function") {
+      for (let key of __getOwnPropNames(from))
+        if (!__hasOwnProp.call(to, key) && key !== except)
+          __defProp(to, key, { get: () => from[key], enumerable: !(desc = __getOwnPropDesc(from, key)) || desc.enumerable });
     }
-    window.__chaosAuraStandaloneInstalled = true;
+    return to;
+  };
+  var __toESM = (mod, isNodeMode, target) => (target = mod != null ? __create(__getProtoOf(mod)) : {}, __copyProps(
+    // If the importer is in node compatibility mode or this is not an ESM
+    // file that has been converted to a CommonJS file using a Babel-
+    // compatible transform (i.e. "__esModule" has not been set), then set
+    // "default" to the CommonJS "module.exports" for node compatibility.
+    isNodeMode || !mod || !mod.__esModule ? __defProp(target, "default", { value: mod, enumerable: true }) : target,
+    mod
+  ));
 
-    const config = {
-        enabled: true,
-        retribution: true,
-        itemsOnly: true,
-        restraintsOnly: true,
-        delayMs: 150,
-        whiteList: []
-    };
-
-    const MAX_ERROR_LOGS = 100;
-    const errorLogs = [];
-    const backups = new Map();
-    let lastAppearance = typeof ServerAppearanceBundle === "function"
-        ? ServerAppearanceBundle(Player.Appearance)
-        : null;
-    let lastPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
-    let pendingTimer = null;
-    let suppressAuraUntil = 0;
-    let renderErrorLogTabFn = null;
-
-    function logError(source, err, meta = null) {
-        const message = err instanceof Error
-            ? `${err.name}: ${err.message}`
-            : String(err ?? "Unknown error");
-        const stack = err instanceof Error ? err.stack || "" : "";
-        const entry = {
-            time: new Date().toISOString(),
-            source,
-            message,
-            stack,
-            meta
-        };
-        errorLogs.unshift(entry);
-        if (errorLogs.length > MAX_ERROR_LOGS) {
-            errorLogs.length = MAX_ERROR_LOGS;
+  // node_modules/bondage-club-mod-sdk/dist/bcmodsdk.js
+  var require_bcmodsdk = __commonJS({
+    "node_modules/bondage-club-mod-sdk/dist/bcmodsdk.js"(exports) {
+      var bcModSdk2 = function() {
+        "use strict";
+        const o = "1.2.0";
+        function e(o2) {
+          alert("Mod ERROR:\n" + o2);
+          const e2 = new Error(o2);
+          throw console.error(e2), e2;
         }
-        console.error(`[ChaosAura:${source}]`, message, meta ?? "");
-        if (typeof renderErrorLogTabFn === "function") {
-            renderErrorLogTabFn();
+        const t = new TextEncoder();
+        function n(o2) {
+          return !!o2 && "object" == typeof o2 && !Array.isArray(o2);
         }
-    }
-
-    function snapshotCurrent() {
-        try {
-            if (typeof ServerAppearanceBundle === "function") {
-                lastAppearance = ServerAppearanceBundle(Player.Appearance);
+        function r(o2) {
+          const e2 = /* @__PURE__ */ new Set();
+          return o2.filter((o3) => !e2.has(o3) && e2.add(o3));
+        }
+        const i = /* @__PURE__ */ new Map(), a = /* @__PURE__ */ new Set();
+        function c(o2) {
+          a.has(o2) || (a.add(o2), console.warn(o2));
+        }
+        function s(o2) {
+          const e2 = [], t2 = /* @__PURE__ */ new Map(), n2 = /* @__PURE__ */ new Set();
+          for (const r3 of f.values()) {
+            const i3 = r3.patching.get(o2.name);
+            if (i3) {
+              e2.push(...i3.hooks);
+              for (const [e3, a2] of i3.patches.entries()) t2.has(e3) && t2.get(e3) !== a2 && c(`ModSDK: Mod '${r3.name}' is patching function ${o2.name} with same pattern that is already applied by different mod, but with different pattern:
+Pattern:
+${e3}
+Patch1:
+${t2.get(e3) || ""}
+Patch2:
+${a2}`), t2.set(e3, a2), n2.add(r3.name);
             }
-            lastPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
-        } catch (err) {
-            logError("snapshotCurrent", err);
+          }
+          e2.sort((o3, e3) => e3.priority - o3.priority);
+          const r2 = function(o3, e3) {
+            if (0 === e3.size) return o3;
+            let t3 = o3.toString().replaceAll("\r\n", "\n");
+            for (const [n3, r3] of e3.entries()) t3.includes(n3) || c(`ModSDK: Patching ${o3.name}: Patch ${n3} not applied`), t3 = t3.replaceAll(n3, r3);
+            return (0, eval)(`(${t3})`);
+          }(o2.original, t2);
+          let i2 = function(e3) {
+            var t3, i3;
+            const a2 = null === (i3 = (t3 = m.errorReporterHooks).hookChainExit) || void 0 === i3 ? void 0 : i3.call(t3, o2.name, n2), c2 = r2.apply(this, e3);
+            return null == a2 || a2(), c2;
+          };
+          for (let t3 = e2.length - 1; t3 >= 0; t3--) {
+            const n3 = e2[t3], r3 = i2;
+            i2 = function(e3) {
+              var t4, i3;
+              const a2 = null === (i3 = (t4 = m.errorReporterHooks).hookEnter) || void 0 === i3 ? void 0 : i3.call(t4, o2.name, n3.mod), c2 = n3.hook.apply(this, [e3, (o3) => {
+                if (1 !== arguments.length || !Array.isArray(e3)) throw new Error(`Mod ${n3.mod} failed to call next hook: Expected args to be array, got ${typeof o3}`);
+                return r3.call(this, o3);
+              }]);
+              return null == a2 || a2(), c2;
+            };
+          }
+          return { hooks: e2, patches: t2, patchesSources: n2, enter: i2, final: r2 };
         }
+        function l(o2, e2 = false) {
+          let r2 = i.get(o2);
+          if (r2) e2 && (r2.precomputed = s(r2));
+          else {
+            let e3 = window;
+            const a2 = o2.split(".");
+            for (let t2 = 0; t2 < a2.length - 1; t2++) if (e3 = e3[a2[t2]], !n(e3)) throw new Error(`ModSDK: Function ${o2} to be patched not found; ${a2.slice(0, t2 + 1).join(".")} is not object`);
+            const c2 = e3[a2[a2.length - 1]];
+            if ("function" != typeof c2) throw new Error(`ModSDK: Function ${o2} to be patched not found`);
+            const l2 = function(o3) {
+              let e4 = -1;
+              for (const n2 of t.encode(o3)) {
+                let o4 = 255 & (e4 ^ n2);
+                for (let e5 = 0; e5 < 8; e5++) o4 = 1 & o4 ? -306674912 ^ o4 >>> 1 : o4 >>> 1;
+                e4 = e4 >>> 8 ^ o4;
+              }
+              return ((-1 ^ e4) >>> 0).toString(16).padStart(8, "0").toUpperCase();
+            }(c2.toString().replaceAll("\r\n", "\n")), d2 = { name: o2, original: c2, originalHash: l2 };
+            r2 = Object.assign(Object.assign({}, d2), { precomputed: s(d2), router: () => {
+            }, context: e3, contextProperty: a2[a2.length - 1] }), r2.router = /* @__PURE__ */ function(o3) {
+              return function(...e4) {
+                return o3.precomputed.enter.apply(this, [e4]);
+              };
+            }(r2), i.set(o2, r2), e3[r2.contextProperty] = r2.router;
+          }
+          return r2;
+        }
+        function d() {
+          for (const o2 of i.values()) o2.precomputed = s(o2);
+        }
+        function p() {
+          const o2 = /* @__PURE__ */ new Map();
+          for (const [e2, t2] of i) o2.set(e2, { name: e2, original: t2.original, originalHash: t2.originalHash, sdkEntrypoint: t2.router, currentEntrypoint: t2.context[t2.contextProperty], hookedByMods: r(t2.precomputed.hooks.map((o3) => o3.mod)), patchedByMods: Array.from(t2.precomputed.patchesSources) });
+          return o2;
+        }
+        const f = /* @__PURE__ */ new Map();
+        function u(o2) {
+          f.get(o2.name) !== o2 && e(`Failed to unload mod '${o2.name}': Not registered`), f.delete(o2.name), o2.loaded = false, d();
+        }
+        function g(o2, t2) {
+          o2 && "object" == typeof o2 || e("Failed to register mod: Expected info object, got " + typeof o2), "string" == typeof o2.name && o2.name || e("Failed to register mod: Expected name to be non-empty string, got " + typeof o2.name);
+          let r2 = `'${o2.name}'`;
+          "string" == typeof o2.fullName && o2.fullName || e(`Failed to register mod ${r2}: Expected fullName to be non-empty string, got ${typeof o2.fullName}`), r2 = `'${o2.fullName} (${o2.name})'`, "string" != typeof o2.version && e(`Failed to register mod ${r2}: Expected version to be string, got ${typeof o2.version}`), o2.repository || (o2.repository = void 0), void 0 !== o2.repository && "string" != typeof o2.repository && e(`Failed to register mod ${r2}: Expected repository to be undefined or string, got ${typeof o2.version}`), null == t2 && (t2 = {}), t2 && "object" == typeof t2 || e(`Failed to register mod ${r2}: Expected options to be undefined or object, got ${typeof t2}`);
+          const i2 = true === t2.allowReplace, a2 = f.get(o2.name);
+          a2 && (a2.allowReplace && i2 || e(`Refusing to load mod ${r2}: it is already loaded and doesn't allow being replaced.
+Was the mod loaded multiple times?`), u(a2));
+          const c2 = (o3) => {
+            let e2 = g2.patching.get(o3.name);
+            return e2 || (e2 = { hooks: [], patches: /* @__PURE__ */ new Map() }, g2.patching.set(o3.name, e2)), e2;
+          }, s2 = (o3, t3) => (...n2) => {
+            var i3, a3;
+            const c3 = null === (a3 = (i3 = m.errorReporterHooks).apiEndpointEnter) || void 0 === a3 ? void 0 : a3.call(i3, o3, g2.name);
+            g2.loaded || e(`Mod ${r2} attempted to call SDK function after being unloaded`);
+            const s3 = t3(...n2);
+            return null == c3 || c3(), s3;
+          }, p2 = { unload: s2("unload", () => u(g2)), hookFunction: s2("hookFunction", (o3, t3, n2) => {
+            "string" == typeof o3 && o3 || e(`Mod ${r2} failed to patch a function: Expected function name string, got ${typeof o3}`);
+            const i3 = l(o3), a3 = c2(i3);
+            "number" != typeof t3 && e(`Mod ${r2} failed to hook function '${o3}': Expected priority number, got ${typeof t3}`), "function" != typeof n2 && e(`Mod ${r2} failed to hook function '${o3}': Expected hook function, got ${typeof n2}`);
+            const s3 = { mod: g2.name, priority: t3, hook: n2 };
+            return a3.hooks.push(s3), d(), () => {
+              const o4 = a3.hooks.indexOf(s3);
+              o4 >= 0 && (a3.hooks.splice(o4, 1), d());
+            };
+          }), patchFunction: s2("patchFunction", (o3, t3) => {
+            "string" == typeof o3 && o3 || e(`Mod ${r2} failed to patch a function: Expected function name string, got ${typeof o3}`);
+            const i3 = l(o3), a3 = c2(i3);
+            n(t3) || e(`Mod ${r2} failed to patch function '${o3}': Expected patches object, got ${typeof t3}`);
+            for (const [n2, i4] of Object.entries(t3)) "string" == typeof i4 ? a3.patches.set(n2, i4) : null === i4 ? a3.patches.delete(n2) : e(`Mod ${r2} failed to patch function '${o3}': Invalid format of patch '${n2}'`);
+            d();
+          }), removePatches: s2("removePatches", (o3) => {
+            "string" == typeof o3 && o3 || e(`Mod ${r2} failed to patch a function: Expected function name string, got ${typeof o3}`);
+            const t3 = l(o3);
+            c2(t3).patches.clear(), d();
+          }), callOriginal: s2("callOriginal", (o3, t3, n2) => {
+            "string" == typeof o3 && o3 || e(`Mod ${r2} failed to call a function: Expected function name string, got ${typeof o3}`);
+            const i3 = l(o3);
+            return Array.isArray(t3) || e(`Mod ${r2} failed to call a function: Expected args array, got ${typeof t3}`), i3.original.apply(null != n2 ? n2 : globalThis, t3);
+          }), getOriginalHash: s2("getOriginalHash", (o3) => {
+            "string" == typeof o3 && o3 || e(`Mod ${r2} failed to get hash: Expected function name string, got ${typeof o3}`);
+            return l(o3).originalHash;
+          }) }, g2 = { name: o2.name, fullName: o2.fullName, version: o2.version, repository: o2.repository, allowReplace: i2, api: p2, loaded: true, patching: /* @__PURE__ */ new Map() };
+          return f.set(o2.name, g2), Object.freeze(p2);
+        }
+        function h() {
+          const o2 = [];
+          for (const e2 of f.values()) o2.push({ name: e2.name, fullName: e2.fullName, version: e2.version, repository: e2.repository });
+          return o2;
+        }
+        let m;
+        const y = void 0 === window.bcModSdk ? window.bcModSdk = function() {
+          const e2 = { version: o, apiVersion: 1, registerMod: g, getModsInfo: h, getPatchingInfo: p, errorReporterHooks: Object.seal({ apiEndpointEnter: null, hookEnter: null, hookChainExit: null }) };
+          return m = e2, Object.freeze(e2);
+        }() : (n(window.bcModSdk) || e("Failed to init Mod SDK: Name already in use"), 1 !== window.bcModSdk.apiVersion && e(`Failed to init Mod SDK: Different version already loaded ('1.2.0' vs '${window.bcModSdk.version}')`), window.bcModSdk.version !== o && alert(`Mod SDK warning: Loading different but compatible versions ('1.2.0' vs '${window.bcModSdk.version}')
+One of mods you are using is using an old version of SDK. It will work for now but please inform author to update`), window.bcModSdk);
+        return "undefined" != typeof exports && (Object.defineProperty(exports, "__esModule", { value: true }), exports.default = y), y;
+      }();
     }
+  });
 
-    function pauseAuraGuard(ms = 800) {
-        suppressAuraUntil = Date.now() + ms;
-        if (pendingTimer !== null) {
-            clearTimeout(pendingTimer);
-            pendingTimer = null;
-        }
+  // src/main.js
+  var import_bondage_club_mod_sdk = __toESM(require_bcmodsdk());
+
+  // src/core.js
+  var VERSION = "2.0.0";
+  var config = { enabled: true, retribution: true, itemsOnly: true, restraintsOnly: true, delayMs: 150, whiteList: [] };
+  var errorLogs = [];
+  var hooks = { onError: null };
+  function logError(source, err, meta = null) {
+    const message = err instanceof Error ? `${err.name}: ${err.message}` : String(err ?? "Unknown error");
+    errorLogs.unshift({ time: (/* @__PURE__ */ new Date()).toISOString(), source, message, stack: err?.stack || "", meta });
+    if (errorLogs.length > 100) errorLogs.length = 100;
+    console.error(`[RiftAura:${source}]`, message, meta ?? "");
+    hooks.onError?.();
+  }
+  function sendLocal(text) {
+    if (typeof ChatRoomSendLocal === "function" && CurrentScreen === "ChatRoom") ChatRoomSendLocal(text);
+    else console.log("[RiftAura]", text);
+  }
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  }
+
+  // src/aura.js
+  var lastAppearance = null;
+  var lastPose = [];
+  var pendingTimer = null;
+  var suppressAuraUntil = 0;
+  var isPending = () => pendingTimer !== null;
+  function snapshotCurrent() {
+    try {
+      if (typeof ServerAppearanceBundle === "function") {
+        lastAppearance = ServerAppearanceBundle(Player.Appearance);
+      }
+      lastPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
+    } catch (err) {
+      logError("snapshotCurrent", err);
     }
-
-    function sendLocal(text) {
-        if (typeof ChatRoomSendLocal === "function") {
-            ChatRoomSendLocal(text);
-        } else {
-            console.log("[ChaosAura]", text);
-        }
+  }
+  function pauseAuraGuard(ms = 800) {
+    suppressAuraUntil = Date.now() + ms;
+    if (pendingTimer !== null) {
+      clearTimeout(pendingTimer);
+      pendingTimer = null;
     }
-
-    function sendRoomAction(text) {
-        if (typeof ServerSend === "function") {
-            ServerSend("ChatRoomChat", {
-                Content: text,
-                Type: "Action",
-                Dictionary: [{ Text: text }]
-            });
-        }
+  }
+  function sendRoomAction(text) {
+    if (typeof ServerSend === "function") {
+      ServerSend("ChatRoomChat", {
+        Content: text,
+        Type: "Action",
+        Dictionary: [{ Text: text }]
+      });
     }
-
-    function getCommandSummary() {
-        return [
-            "[ChaosAura Commands]",
-            "/aura on | off — Enable or disable Chaos Aura",
-            "/aura whitelist add <id> | remove <id> | list — Manage whitelisted MemberNumbers",
-            "/aura retribution [on|off] — Toggle or set restraint retribution",
-            "/aura snapshot — Re-snapshot current appearance & pose",
-            "/aura errors [clear] — View or clear recent error logs",
-            "/aura help — Show this command list"
-        ].join("\n");
+  }
+  function findTargetCharacter(memberNumber) {
+    if (typeof memberNumber !== "number") return null;
+    if (Array.isArray(ChatRoomCharacter)) {
+      const found = ChatRoomCharacter.find((c) => c.MemberNumber === memberNumber);
+      if (found) return found;
     }
+    if (Array.isArray(Character)) {
+      return Character.find((c) => c.MemberNumber === memberNumber) || null;
+    }
+    return null;
+  }
+  function getNicknameSafe(c) {
+    if (!c) return "Unknown";
+    if (typeof CharacterNickname === "function") return CharacterNickname(c);
+    return c.Nickname || c.Name || `Player ${c.MemberNumber ?? "Unknown"}`;
+  }
+  function resolveRawGroup(item) {
+    if (!item) return "";
+    if (typeof item.Group === "string" && item.Group) return item.Group;
+    if (typeof item.Asset?.Group === "string" && item.Asset.Group) return item.Asset.Group;
+    if (typeof item.Asset?.Group?.Name === "string" && item.Asset.Group.Name) return item.Asset.Group.Name;
+    return "";
+  }
+  function isRestraintBundle(item) {
+    return Boolean(AssetGet(Player.AssetFamily, item.Group, item.Name)?.IsRestraint);
+  }
+  function getChangedGroups(before, after) {
+    const find = (list, group) => list.find((i) => i.Group === group);
+    const groups = new Set([...before, ...after].map((i) => i.Group));
+    return [...groups].filter((group) => {
+      const a = find(before, group);
+      const b = find(after, group);
+      if (JSON.stringify(a) === JSON.stringify(b)) return false;
+      if (config.restraintsOnly) return [a, b].some((i) => i && isRestraintBundle(i));
+      return !config.itemsOnly || group.startsWith("Item");
+    });
+  }
+  function restoreGroups(groups) {
+    const restored = lastAppearance.filter((i) => groups.includes(i.Group)).map((i) => ServerBundledItemToAppearanceItem(Player.AssetFamily, i)).filter(Boolean);
+    Player.Appearance = Player.Appearance.filter((i) => !groups.includes(resolveRawGroup(i))).concat(restored);
+    CharacterRefresh(Player, false);
+    ChatRoomCharacterUpdate(Player);
+  }
+  function applySelfRevertAndRetribution(attackerMemberNumber) {
+    try {
+      if (Date.now() < suppressAuraUntil) {
+        snapshotCurrent();
+        return;
+      }
+      if (!config.enabled || !lastAppearance || typeof ServerAppearanceBundle !== "function") {
+        snapshotCurrent();
+        return;
+      }
+      if (typeof attackerMemberNumber === "number" && config.whiteList.includes(attackerMemberNumber)) {
+        snapshotCurrent();
+        return;
+      }
+      const currentAppearance = ServerAppearanceBundle(Player.Appearance);
+      const currentPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
+      const changedGroups = getChangedGroups(lastAppearance, currentAppearance);
+      if (!changedGroups.length && JSON.stringify(lastPose) === JSON.stringify(currentPose)) {
+        snapshotCurrent();
+        return;
+      }
+      const beforeSet = new Set(lastAppearance.map((i) => JSON.stringify(i)));
+      const addedItems = currentAppearance.filter((i) => changedGroups.includes(i.Group) && i.Group.startsWith("Item") && !beforeSet.has(JSON.stringify(i)));
+      if (changedGroups.length) restoreGroups(changedGroups);
+      if (JSON.stringify(lastPose) !== JSON.stringify(currentPose) && typeof ServerSend === "function") {
+        Player.ActivePose = [...lastPose];
+        if (typeof CharacterRefresh === "function") {
+          CharacterRefresh(Player, false);
+        }
+        ServerSend("ChatRoomCharacterPoseUpdate", { Pose: lastPose });
+      }
+      const attacker = findTargetCharacter(attackerMemberNumber);
+      const attackerName = attacker ? getNicknameSafe(attacker) : `Player ${attackerMemberNumber ?? "Unknown"}`;
+      const playerName = getNicknameSafe(Player);
+      sendRoomAction(`${attackerName} tried to touch ${playerName}, but ${playerName} was protected by the power of void`);
+      const retriableItems = addedItems.filter((item) => resolveRawGroup(item) !== "ItemHandheld");
+      const canRetribute = config.retribution && attacker && attacker.MemberNumber !== Player.MemberNumber && retriableItems.length > 0 && (typeof ServerChatRoomGetAllowItem !== "function" || ServerChatRoomGetAllowItem(Player, attacker));
+      if (canRetribute && typeof ServerAppearanceBundle === "function") {
+        sendRoomAction(`Retribution: Used restraints are returned to ${attackerName}`);
+        ServerSend("ChatRoomCharacterUpdate", {
+          ID: attacker.OnlineID ?? attacker.AccountName?.replace("Online-", ""),
+          ActivePose: attacker.ActivePose,
+          Appearance: ServerAppearanceBundle(attacker.Appearance).concat(retriableItems)
+        });
+      }
+      snapshotCurrent();
+    } catch (err) {
+      logError("applySelfRevertAndRetribution", err, { attackerMemberNumber });
+    }
+  }
+  function scheduleSelfRevert(attackerMemberNumber) {
+    if (Date.now() < suppressAuraUntil) {
+      snapshotCurrent();
+      return;
+    }
+    if (!config.enabled) {
+      snapshotCurrent();
+      return;
+    }
+    if (pendingTimer !== null) {
+      clearTimeout(pendingTimer);
+    }
+    pendingTimer = setTimeout(() => {
+      pendingTimer = null;
+      applySelfRevertAndRetribution(attackerMemberNumber);
+    }, Math.max(0, Number(config.delayMs) || 0));
+  }
 
-    function findTargetCharacter(memberNumber) {
-        if (typeof memberNumber !== "number") return null;
-        if (Array.isArray(ChatRoomCharacter)) {
-            const found = ChatRoomCharacter.find((c) => c.MemberNumber === memberNumber);
-            if (found) return found;
-        }
-        if (Array.isArray(Character)) {
-            return Character.find((c) => c.MemberNumber === memberNumber) || null;
-        }
+  // src/storage.js
+  var KEY = "RiftAura";
+  var MAX_CHARS = 6e4;
+  var data = { outfits: {} };
+  var loadFailed = false;
+  function loadData() {
+    const raw = Player.ExtensionSettings?.[KEY];
+    if (!raw) return;
+    try {
+      const saved = JSON.parse(LZString.decompressFromBase64(raw));
+      Object.assign(config, saved.config);
+      data.outfits = saved.outfits || {};
+    } catch (err) {
+      loadFailed = true;
+      logError("loadData", err);
+    }
+  }
+  function saveData() {
+    if (loadFailed) return false;
+    const packed = LZString.compressToBase64(JSON.stringify({ config, outfits: data.outfits }));
+    if (packed.length > MAX_CHARS) return false;
+    Player.ExtensionSettings[KEY] = packed;
+    ServerPlayerExtensionSettingsSync(KEY);
+    return true;
+  }
+
+  // src/commands.js
+  function getCommandSummary() {
+    return [
+      "[RiftAura Commands]",
+      "/aura on | off — Enable or disable Chaos Aura",
+      "/aura whitelist add <id> | remove <id> | list — Manage whitelisted MemberNumbers",
+      "/aura retribution [on|off] — Toggle or set restraint retribution",
+      "/aura snapshot — Re-snapshot current appearance & pose",
+      "/aura errors [clear] — View or clear recent error logs",
+      "/aura help — Show this command list"
+    ].join("\n");
+  }
+  function handleAuraCommand(rawArgs = "") {
+    const parts = rawArgs.trim().split(/\s+/).filter(Boolean);
+    const sub = (parts[0] || "help").toLowerCase();
+    if (sub === "help") {
+      sendLocal(getCommandSummary());
+      return;
+    }
+    if (sub === "errors") {
+      if ((parts[1] || "").toLowerCase() === "clear") {
+        errorLogs.length = 0;
+        hooks.onError?.();
+        sendLocal("[RiftAura] Error log cleared.");
+        return;
+      }
+      if (!errorLogs.length) {
+        sendLocal("[RiftAura] No errors recorded.");
+        return;
+      }
+      const summary = errorLogs.slice(0, 5).map((e) => `[${e.time}] ${e.source}: ${e.message}`).join("\n");
+      sendLocal(`[RiftAura] Recent errors (${errorLogs.length}):
+${summary}`);
+      return;
+    }
+    if (sub === "on") {
+      config.enabled = true;
+      saveData();
+      snapshotCurrent();
+      sendLocal("[RiftAura] Enabled and re-snapshotted current appearance.");
+      return;
+    }
+    if (sub === "off") {
+      config.enabled = false;
+      saveData();
+      sendLocal("[RiftAura] Disabled.");
+      return;
+    }
+    if (sub === "snapshot") {
+      snapshotCurrent();
+      sendLocal("[RiftAura] Snapshot updated to current appearance and pose.");
+      return;
+    }
+    if (sub === "retribution") {
+      const mode = (parts[1] || "").toLowerCase();
+      config.retribution = mode === "on" ? true : mode === "off" ? false : !config.retribution;
+      saveData();
+      sendLocal(`[RiftAura] Retribution is now ${config.retribution ? "ON" : "OFF"}.`);
+      return;
+    }
+    if (sub === "whitelist") {
+      const action = (parts[1] || "list").toLowerCase();
+      const id = Number(parts[2]);
+      if (action === "list") {
+        sendLocal(`[RiftAura] Whitelist: ${config.whiteList.length ? config.whiteList.join(", ") : "(empty)"}`);
+        return;
+      }
+      if (!Number.isInteger(id) || id <= 0) {
+        sendLocal("[RiftAura] Please provide a valid numeric MemberNumber, e.g. /aura whitelist add 12345");
+        return;
+      }
+      if (action === "add") {
+        if (!config.whiteList.includes(id)) config.whiteList.push(id);
+        saveData();
+        sendLocal(`[RiftAura] Added ${id} to whitelist.`);
+        return;
+      }
+      if (action === "remove") {
+        config.whiteList = config.whiteList.filter((x) => x !== id);
+        saveData();
+        sendLocal(`[RiftAura] Removed ${id} from whitelist.`);
+        return;
+      }
+    }
+    sendLocal(getCommandSummary());
+  }
+
+  // src/options.js
+  function getArchetypeData(asset) {
+    const key = `${asset.Group?.Name}${asset.Name}`;
+    switch (asset.Archetype) {
+      case "typed":
+        return typeof TypedItemDataLookup !== "undefined" ? TypedItemDataLookup[key] : null;
+      case "modular":
+        return typeof ModularItemDataLookup !== "undefined" ? ModularItemDataLookup[key] : null;
+      case "vibrating":
+        return typeof VibratorModeDataLookup !== "undefined" ? VibratorModeDataLookup[key] : null;
+      case "text":
+        return typeof TextItemDataLookup !== "undefined" ? TextItemDataLookup[key] : null;
+      default:
         return null;
     }
-
-    function getNicknameSafe(c) {
-        if (!c) return "Unknown";
-        if (typeof CharacterNickname === "function") return CharacterNickname(c);
-        return c.Nickname || c.Name || `Player ${c.MemberNumber ?? "Unknown"}`;
+  }
+  function getLabel(prefix, name) {
+    if (typeof prefix === "string" && typeof AssetTextGet === "function") {
+      const text = AssetTextGet(prefix + name);
+      if (text && !text.startsWith("MISSING")) return text;
     }
-
-    function resolveRawGroup(item) {
-        if (!item) return "";
-        if (typeof item.Group === "string" && item.Group) return item.Group;
-        if (typeof item.Asset?.Group === "string" && item.Asset.Group) return item.Asset.Group;
-        if (typeof item.Asset?.Group?.Name === "string" && item.Asset.Group.Name) return item.Asset.Group.Name;
-        return "";
+    return name;
+  }
+  function collectControls(data2, typeRecord, controls = { selects: [], texts: [] }) {
+    if (!data2) return controls;
+    const addSelect = (key, title, options, valueOf, prefix) => {
+      const current = typeRecord[key] ?? 0;
+      controls.selects.push({
+        key,
+        title,
+        current,
+        options: options.map((o, i) => ({ value: valueOf(o, i), label: getLabel(prefix, o.Name) }))
+      });
+      const selected = options.find((o, i) => valueOf(o, i) === current);
+      if (selected?.ArchetypeData) collectControls(selected.ArchetypeData, typeRecord, controls);
+    };
+    if (data2.archetype === "modular") {
+      for (const mod of data2.modules) {
+        addSelect(
+          mod.Key,
+          getLabel(data2.dialogPrefix?.module, mod.Name),
+          mod.Options,
+          (o, i) => i,
+          data2.dialogPrefix?.option
+        );
+      }
+    } else if (data2.archetype === "typed" || data2.archetype === "vibrating") {
+      const key = Object.keys(data2.options[0]?.Property?.TypeRecord || {})[0] || data2.archetype;
+      addSelect(
+        key,
+        data2.archetype === "typed" ? "Type" : "Vibration mode",
+        data2.options,
+        (o, i) => o.Property?.TypeRecord?.[key] ?? i,
+        data2.dialogPrefix?.option
+      );
+    } else if (data2.archetype === "text") {
+      for (const name of data2.textNames) {
+        controls.texts.push({ name, max: data2.maxLength?.[name] });
+      }
     }
+    return controls;
+  }
 
-    function getItemGroupKey(item, index = 0) {
-        const raw = resolveRawGroup(item);
-        return raw || `${item?.Asset?.Name || "Item"}#${index}`;
+  // src/appearance.js
+  var LOCK_KEYS = [
+    "LockedBy",
+    "LockMemberNumber",
+    "LockMemberName",
+    "CombinationNumber",
+    "Password",
+    "Hint",
+    "LockSet",
+    "RemoveItem",
+    "RemoveTimer",
+    "ShowTimer",
+    "EnableRandomInput",
+    "MemberNumberList",
+    "MemberNumberListKeys"
+  ];
+  var isItemGroup = (item) => resolveRawGroup(item).startsWith("Item");
+  var isClothing = (item) => item.Asset.Group.Category === "Appearance" && item.Asset.Group.Clothing;
+  var inScope = (item, scope) => scope.clothes && isClothing(item) || scope.restraints && isItemGroup(item);
+  var isLocked = (item) => Boolean(item?.Property?.LockedBy);
+  function commit() {
+    CharacterRefresh(Player, false);
+    ServerPlayerAppearanceSync();
+    if (CurrentScreen === "ChatRoom") ChatRoomCharacterUpdate(Player);
+    snapshotCurrent();
+  }
+  function removeItems(groups, includeLocked = false) {
+    const targets = Player.Appearance.filter((i) => isItemGroup(i) && groups.includes(resolveRawGroup(i)) && (includeLocked || !isLocked(i))).map(resolveRawGroup);
+    if (!targets.length) return 0;
+    pauseAuraGuard(1500);
+    for (const group of targets) InventoryRemove(Player, group, false);
+    commit();
+    return targets.length;
+  }
+  function removeAllRestraints(includeLocked = false) {
+    return removeItems(Player.Appearance.filter((i) => i.Asset.IsRestraint).map(resolveRawGroup), includeLocked);
+  }
+  function exportCode(scope) {
+    const bundle = ServerAppearanceBundle(Player.Appearance.filter((i) => inScope(i, scope)));
+    return LZString.compressToBase64(JSON.stringify(bundle));
+  }
+  function parseCode(code) {
+    let text = String(code ?? "").trim();
+    if (!text) throw new Error("Paste a code first.");
+    if (text[0] !== "[") text = LZString.decompressFromBase64(text);
+    const bundle = text ? JSON.parse(text) : null;
+    if (!Array.isArray(bundle) || !bundle.every((i) => typeof i?.Group === "string" && typeof i?.Name === "string")) {
+      throw new Error("Not a valid appearance code.");
     }
-
-    function isRestraintBundle(item) {
-        return Boolean(AssetGet(Player.AssetFamily, item.Group, item.Name)?.IsRestraint);
+    return bundle;
+  }
+  function stripLock(bundleItem) {
+    const copy = structuredClone(bundleItem);
+    if (copy.Property) {
+      for (const key of LOCK_KEYS) delete copy.Property[key];
+      if (Array.isArray(copy.Property.Effect)) copy.Property.Effect = copy.Property.Effect.filter((e) => e !== "Lock");
     }
+    return copy;
+  }
+  function applyCode(code, scope, keepLocks = false) {
+    const incoming = parseCode(code).map((b) => ServerBundledItemToAppearanceItem(Player.AssetFamily, keepLocks ? b : stripLock(b))).filter((i) => i && inScope(i, scope));
+    if (!incoming.length) throw new Error("The code has nothing for the selected categories.");
+    const kept = Player.Appearance.filter((i) => !inScope(i, scope) || isLocked(i));
+    const used = new Set(kept.map(resolveRawGroup));
+    const added = incoming.filter((i) => !used.has(resolveRawGroup(i)));
+    pauseAuraGuard(1500);
+    Player.Appearance = kept.concat(added);
+    commit();
+    return { added: added.length, skipped: incoming.length - added.length };
+  }
 
-    // Groups whose change the aura should undo (added, removed, replaced or edited)
-    function getChangedGroups(before, after) {
-        const find = (list, group) => list.find((i) => i.Group === group);
-        const groups = new Set([...before, ...after].map((i) => i.Group));
-        return [...groups].filter((group) => {
-            const a = find(before, group);
-            const b = find(after, group);
-            if (JSON.stringify(a) === JSON.stringify(b)) return false;
-            if (config.restraintsOnly) return [a, b].some((i) => i && isRestraintBundle(i));
-            return !config.itemsOnly || group.startsWith("Item");
-        });
+  // src/ui/editor.js
+  var backups = /* @__PURE__ */ new Map();
+  var selectedGroupKey = null;
+  var showAllItems = false;
+  var restraintsTab = null;
+  function mountEditor(container) {
+    restraintsTab = container;
+    renderRestraintsTab();
+  }
+  function getEquippedItems(includeOther = false) {
+    if (!Array.isArray(Player?.Appearance)) return [];
+    return Player.Appearance.map((item) => {
+      const rawGroup = resolveRawGroup(item);
+      return { item, rawGroup, groupKey: rawGroup };
+    }).filter(({ item, rawGroup }) => Boolean(item?.Asset?.Name) && rawGroup.startsWith("Item") && (includeOther || item.Asset.IsRestraint));
+  }
+  function syncEquippedItem(entry) {
+    try {
+      pauseAuraGuard(1200);
+      CharacterRefresh(Player, false);
+      ServerPlayerAppearanceSync();
+      if (CurrentScreen === "ChatRoom") ChatRoomCharacterItemUpdate(Player, entry.rawGroup);
+      snapshotCurrent();
+    } catch (err) {
+      logError("syncEquippedItem", err, { rawGroup: entry?.rawGroup });
     }
-
-    function restoreGroups(groups) {
-        const restored = lastAppearance
-            .filter((i) => groups.includes(i.Group))
-            .map((i) => ServerBundledItemToAppearanceItem(Player.AssetFamily, i))
-            .filter(Boolean);
-        Player.Appearance = Player.Appearance
-            .filter((i) => !groups.includes(resolveRawGroup(i)))
-            .concat(restored);
-        CharacterRefresh(Player, false);
-        ChatRoomCharacterUpdate(Player);
+  }
+  function renderRestraintsTab() {
+    const entries = getEquippedItems(showAllItems);
+    const entry = entries.find((e) => e.groupKey === selectedGroupKey) || entries[0] || null;
+    selectedGroupKey = entry?.groupKey ?? null;
+    const toggleHtml = `<label><input type="checkbox" id="ca-show-all" ${showAllItems ? "checked" : ""}> Include non-restraint items</label>`;
+    const bindToggle = () => {
+      document.getElementById("ca-show-all").onchange = (e) => {
+        showAllItems = e.target.checked;
+        renderRestraintsTab();
+      };
+      document.getElementById("ca-refresh-list").onclick = renderRestraintsTab;
+    };
+    if (!entry) {
+      restraintsTab.innerHTML = `<div class="ca-card"><div class="ca-muted">No restraints equipped.</div>
+            <div class="ca-row">${toggleHtml}<button class="ca-btn" id="ca-refresh-list" type="button">Refresh</button></div></div>`;
+      bindToggle();
+      return;
     }
-
-    function applySelfRevertAndRetribution(attackerMemberNumber) {
+    const item = entry.item;
+    const prop = item.Property || {};
+    const backupKey = `${entry.groupKey}/${item.Asset.Name}`;
+    const controls = collectControls(getArchetypeData(item.Asset), prop.TypeRecord || {});
+    const textNames = controls.texts.map((t) => t.name);
+    const hidden = ["Difficulty", "OverridePriority", "LockedBy", "LockMemberNumber", "Type"];
+    const extras = Object.entries(prop).filter(([k, v]) => ["number", "boolean"].includes(typeof v) && !hidden.includes(k) && !textNames.includes(k));
+    const colors = Array.isArray(item.Color) ? item.Color : [item.Color ?? "Default"];
+    const itemsHtml = entries.map(
+      (e) => `<option value="${e.groupKey}" ${e.groupKey === entry.groupKey ? "selected" : ""}>${escapeHtml(e.item.Asset.Description || e.item.Asset.Name)} (${e.groupKey})</option>`
+    ).join("");
+    const selectsHtml = controls.selects.map((c) => `
+        <label>${escapeHtml(c.title)}
+            <select class="ca-panel-input ca-type" data-key="${escapeHtml(c.key)}">
+                ${c.options.map((o) => `<option value="${o.value}" ${o.value === c.current ? "selected" : ""}>${escapeHtml(o.label)}</option>`).join("")}
+            </select>
+        </label>`).join("");
+    const textsHtml = controls.texts.map((t) => `
+        <label>${escapeHtml(t.name)}
+            <input class="ca-panel-input ca-text" data-key="${escapeHtml(t.name)}" maxlength="${t.max ?? 100}" value="${escapeHtml(prop[t.name])}">
+        </label>`).join("");
+    const extrasHtml = extras.map(([k, v]) => `
+        <label>${escapeHtml(k)}
+            <input class="ca-panel-input ca-extra" data-key="${escapeHtml(k)}" ${typeof v === "boolean" ? `type="checkbox" ${v ? "checked" : ""}` : `type="number" value="${v}"`}>
+        </label>`).join("");
+    restraintsTab.innerHTML = `
+        <div class="ca-card">
+            <div class="ca-row">
+                <select id="ca-item-select" class="ca-panel-input">${itemsHtml}</select>
+                <button class="ca-btn" id="ca-refresh-list" type="button">Refresh</button>
+            </div>
+            <div class="ca-row">${toggleHtml}</div>
+            ${prop.LockedBy ? `<div class="ca-muted">Locked: ${escapeHtml(prop.LockedBy)}</div>` : ""}
+        </div>
+        <div class="ca-card">
+            <div class="ca-grid">${selectsHtml}${textsHtml}${extrasHtml}
+                <label>Difficulty<input id="ca-diff" class="ca-panel-input" type="number" value="${item.Difficulty ?? 0}"></label>
+                <label>Colors (comma separated)<input id="ca-color" class="ca-panel-input" value="${escapeHtml(colors.join(", "))}"></label>
+            </div>
+            ${selectsHtml || textsHtml ? "" : `<div class="ca-muted">This item has no type options.</div>`}
+            <div class="ca-row">
+                <button class="ca-btn primary" id="ca-apply" type="button">Apply & Sync</button>
+                <button class="ca-btn" id="ca-revert" type="button" ${backups.has(backupKey) ? "" : "disabled"}>Undo all edits</button>
+                <button class="ca-btn danger" id="ca-remove" type="button">Remove item</button>
+                <button class="ca-btn danger" id="ca-remove-all" type="button">Remove all restraints</button>
+            </div>
+        </div>
+    `;
+    bindToggle();
+    document.getElementById("ca-item-select").onchange = (e) => {
+      selectedGroupKey = e.target.value;
+      renderRestraintsTab();
+    };
+    const bindRemove = (id, hasLock, remove) => {
+      const btn = document.getElementById(id);
+      let armed = false;
+      btn.onclick = () => {
         try {
-            if (Date.now() < suppressAuraUntil) {
-                snapshotCurrent();
-                return;
-            }
-            if (!config.enabled || !lastAppearance || typeof ServerAppearanceBundle !== "function") {
-                snapshotCurrent();
-                return;
-            }
-            if (typeof attackerMemberNumber === "number" && config.whiteList.includes(attackerMemberNumber)) {
-                snapshotCurrent();
-                return;
-            }
-
-            const currentAppearance = ServerAppearanceBundle(Player.Appearance);
-            const currentPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
-
-            const changedGroups = getChangedGroups(lastAppearance, currentAppearance);
-            if (!changedGroups.length && JSON.stringify(lastPose) === JSON.stringify(currentPose)) {
-                snapshotCurrent();
-                return;
-            }
-
-            const beforeSet = new Set(lastAppearance.map((i) => JSON.stringify(i)));
-            const addedItems = currentAppearance.filter((i) =>
-                changedGroups.includes(i.Group) && i.Group.startsWith("Item") && !beforeSet.has(JSON.stringify(i)));
-
-            if (changedGroups.length) restoreGroups(changedGroups);
-
-            if (JSON.stringify(lastPose) !== JSON.stringify(currentPose) && typeof ServerSend === "function") {
-                Player.ActivePose = [...lastPose];
-                if (typeof CharacterRefresh === "function") {
-                    CharacterRefresh(Player, false);
-                }
-                ServerSend("ChatRoomCharacterPoseUpdate", { Pose: lastPose });
-            }
-
-            const attacker = findTargetCharacter(attackerMemberNumber);
-            const attackerName = attacker ? getNicknameSafe(attacker) : `Player ${attackerMemberNumber ?? "Unknown"}`;
-            const playerName = getNicknameSafe(Player);
-
-            sendRoomAction(`${attackerName} tried to touch ${playerName}, but ${playerName} was protected by the power of void`);
-
-            const retriableItems = addedItems.filter((item) => resolveRawGroup(item) !== "ItemHandheld");
-            const canRetribute =
-                config.retribution &&
-                attacker &&
-                attacker.MemberNumber !== Player.MemberNumber &&
-                retriableItems.length > 0 &&
-                (typeof ServerChatRoomGetAllowItem !== "function" || ServerChatRoomGetAllowItem(Player, attacker));
-
-            if (canRetribute && typeof ServerAppearanceBundle === "function") {
-                sendRoomAction(`Retribution: Used restraints are returned to ${attackerName}`);
-                ServerSend("ChatRoomCharacterUpdate", {
-                    ID: attacker.OnlineID ?? attacker.AccountName?.replace("Online-", ""),
-                    ActivePose: attacker.ActivePose,
-                    Appearance: ServerAppearanceBundle(attacker.Appearance).concat(retriableItems)
-                });
-            }
-
-            snapshotCurrent();
+          if (hasLock && !armed) {
+            armed = true;
+            btn.textContent = "Locked: click again";
+            return;
+          }
+          const count = remove(hasLock);
+          sendLocal(`[RiftAura] Removed ${count} item(s).`);
+          renderRestraintsTab();
         } catch (err) {
-            logError("applySelfRevertAndRetribution", err, { attackerMemberNumber });
+          logError("remove", err, { groupKey: entry.groupKey });
         }
-    }
+      };
+    };
+    bindRemove("ca-remove", isLocked(item), (force) => removeItems([entry.rawGroup], force));
+    bindRemove("ca-remove-all", Player.Appearance.some((i) => i.Asset.IsRestraint && isLocked(i)), removeAllRestraints);
+    const backup = () => {
+      if (!backups.has(backupKey)) {
+        backups.set(backupKey, structuredClone({ Property: item.Property || {}, Color: item.Color, Difficulty: item.Difficulty }));
+      }
+    };
+    restraintsTab.querySelectorAll(".ca-type").forEach((el) => {
+      el.onchange = () => {
+        try {
+          backup();
+          pauseAuraGuard(1200);
+          const record = { ...item.Property?.TypeRecord || {}, [el.dataset.key]: Number(el.value) };
+          ExtendedItemSetOptionByRecord(Player, item, record, { push: false, refresh: true, C_Source: Player });
+          syncEquippedItem(entry);
+          renderRestraintsTab();
+        } catch (err) {
+          logError("setType", err, { groupKey: entry.groupKey });
+        }
+      };
+    });
+    document.getElementById("ca-apply").onclick = () => {
+      try {
+        backup();
+        item.Property = item.Property || {};
+        restraintsTab.querySelectorAll(".ca-text").forEach((el) => {
+          item.Property[el.dataset.key] = el.value;
+        });
+        restraintsTab.querySelectorAll(".ca-extra").forEach((el) => {
+          item.Property[el.dataset.key] = el.type === "checkbox" ? el.checked : Number(el.value) || 0;
+        });
+        item.Difficulty = Number(document.getElementById("ca-diff").value) || 0;
+        const newColors = document.getElementById("ca-color").value.split(",").map((c) => c.trim()).filter(Boolean);
+        if (newColors.length) item.Color = Array.isArray(item.Color) ? newColors : newColors[0];
+        syncEquippedItem(entry);
+        renderRestraintsTab();
+        sendLocal(`[RiftAura] Updated ${entry.groupKey}.`);
+      } catch (err) {
+        logError("apply", err, { groupKey: entry.groupKey });
+      }
+    };
+    document.getElementById("ca-revert").onclick = () => {
+      try {
+        const snap = backups.get(backupKey);
+        if (!snap) return;
+        Object.assign(item, structuredClone(snap));
+        backups.delete(backupKey);
+        syncEquippedItem(entry);
+        renderRestraintsTab();
+      } catch (err) {
+        logError("revert", err, { groupKey: entry.groupKey });
+      }
+    };
+  }
 
-    function scheduleSelfRevert(attackerMemberNumber) {
-        if (Date.now() < suppressAuraUntil) {
-            snapshotCurrent();
-            return;
-        }
-        if (!config.enabled) {
-            snapshotCurrent();
-            return;
-        }
-        if (pendingTimer !== null) {
-            clearTimeout(pendingTimer);
-        }
-        pendingTimer = setTimeout(() => {
-            pendingTimer = null;
-            applySelfRevertAndRetribution(attackerMemberNumber);
-        }, Math.max(0, Number(config.delayMs) || 0));
-    }
-
-    function getEquippedItems(includeOther = false) {
-        if (!Array.isArray(Player?.Appearance)) return [];
-        return Player.Appearance
-            .map((item) => {
-                const rawGroup = resolveRawGroup(item);
-                return { item, rawGroup, groupKey: rawGroup };
-            })
-            .filter(({ item, rawGroup }) =>
-                Boolean(item?.Asset?.Name) &&
-                rawGroup.startsWith("Item") &&
-                (includeOther || item.Asset.IsRestraint));
-    }
-
-    function getArchetypeData(asset) {
-        const key = `${asset.Group?.Name}${asset.Name}`;
-        switch (asset.Archetype) {
-            case "typed": return typeof TypedItemDataLookup !== "undefined" ? TypedItemDataLookup[key] : null;
-            case "modular": return typeof ModularItemDataLookup !== "undefined" ? ModularItemDataLookup[key] : null;
-            case "vibrating": return typeof VibratorModeDataLookup !== "undefined" ? VibratorModeDataLookup[key] : null;
-            case "text": return typeof TextItemDataLookup !== "undefined" ? TextItemDataLookup[key] : null;
-            default: return null;
-        }
-    }
-
-    function getLabel(prefix, name) {
-        if (typeof prefix === "string" && typeof AssetTextGet === "function") {
-            const text = AssetTextGet(prefix + name);
-            if (text && !text.startsWith("MISSING")) return text;
-        }
-        return name;
-    }
-
-    // Builds the dropdowns and text fields this item actually has, including nested sub-menus
-    function collectControls(data, typeRecord, controls = { selects: [], texts: [] }) {
-        if (!data) return controls;
-        const addSelect = (key, title, options, valueOf, prefix) => {
-            const current = typeRecord[key] ?? 0;
-            controls.selects.push({
-                key,
-                title,
-                current,
-                options: options.map((o, i) => ({ value: valueOf(o, i), label: getLabel(prefix, o.Name) }))
-            });
-            const selected = options.find((o, i) => valueOf(o, i) === current);
-            if (selected?.ArchetypeData) collectControls(selected.ArchetypeData, typeRecord, controls);
+  // src/ui/wardrobe.js
+  function mountWardrobe(el) {
+    let status = "";
+    let code = "";
+    let name = "";
+    const opts = { clothes: true, restraints: true, keepLocks: false };
+    function render() {
+      const names = Object.keys(data.outfits).sort();
+      const box = (k, label) => `<label><input type="checkbox" data-opt="${k}" ${opts[k] ? "checked" : ""}> ${label}</label>`;
+      el.innerHTML = `
+            <div class="ca-card">
+                <div class="ca-row">${box("clothes", "Clothes")}${box("restraints", "Restraints & items")}${box("keepLocks", "Apply locks")}</div>
+                <textarea class="ca-panel-textarea" id="ra-code" rows="4" placeholder="Appearance code (works with BCX / wardrobe codes)">${escapeHtml(code)}</textarea>
+                <div class="ca-row">
+                    <button class="ca-btn" data-act="export" type="button">Export current</button>
+                    <button class="ca-btn" data-act="copy" type="button">Copy</button>
+                    <button class="ca-btn primary" data-act="import" type="button">Import & wear</button>
+                </div>
+                <div class="ca-muted">${escapeHtml(status)}</div>
+            </div>
+            <div class="ca-card">
+                <div class="ca-row">
+                    <input class="ca-panel-input" id="ra-name" maxlength="40" style="width:200px" placeholder="Outfit name" value="${escapeHtml(name)}">
+                    <button class="ca-btn" data-act="save" type="button">Save to account</button>
+                </div>
+                <div class="ca-muted">Saved outfits (${names.length}). "Wear" uses the checkboxes.</div>
+                ${names.map((n) => `<div class="ca-row">
+                    <span style="flex:1">${escapeHtml(n)}</span>
+                    <button class="ca-btn primary" data-act="wear" data-name="${escapeHtml(n)}" type="button">Wear</button>
+                    <button class="ca-btn" data-act="load" data-name="${escapeHtml(n)}" type="button">Code</button>
+                    <button class="ca-btn danger" data-act="delete" data-name="${escapeHtml(n)}" type="button">Delete</button>
+                </div>`).join("")}
+            </div>`;
+      el.querySelector("#ra-code").oninput = (e) => {
+        code = e.target.value;
+      };
+      el.querySelector("#ra-name").oninput = (e) => {
+        name = e.target.value;
+      };
+      el.querySelectorAll("[data-opt]").forEach((c) => {
+        c.onchange = () => {
+          opts[c.dataset.opt] = c.checked;
         };
-
-        if (data.archetype === "modular") {
-            for (const mod of data.modules) {
-                addSelect(mod.Key, getLabel(data.dialogPrefix?.module, mod.Name), mod.Options,
-                    (o, i) => i, data.dialogPrefix?.option);
-            }
-        } else if (data.archetype === "typed" || data.archetype === "vibrating") {
-            const key = Object.keys(data.options[0]?.Property?.TypeRecord || {})[0] || data.archetype;
-            addSelect(key, data.archetype === "typed" ? "Type" : "Vibration mode", data.options,
-                (o, i) => o.Property?.TypeRecord?.[key] ?? i, data.dialogPrefix?.option);
-        } else if (data.archetype === "text") {
-            for (const name of data.textNames) {
-                controls.texts.push({ name, max: data.maxLength?.[name] });
-            }
-        }
-        return controls;
+      });
+      el.querySelectorAll("[data-act]").forEach((b) => {
+        b.onclick = () => act(b);
+      });
     }
-
-    function escapeHtml(value) {
-        return String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+    function store(key, value) {
+      const had = Object.hasOwn(data.outfits, key);
+      const old = data.outfits[key];
+      if (value === void 0) delete data.outfits[key];
+      else data.outfits[key] = value;
+      if (saveData()) return true;
+      if (had) data.outfits[key] = old;
+      else delete data.outfits[key];
+      return false;
     }
-
-    function syncEquippedItem(entry) {
-        try {
-            pauseAuraGuard(1200);
-            CharacterRefresh(Player, false);
-            ChatRoomCharacterItemUpdate(Player, entry.rawGroup);
-            snapshotCurrent();
-        } catch (err) {
-            logError("syncEquippedItem", err, { rawGroup: entry?.rawGroup });
+    let armed = null;
+    async function act(btn) {
+      const { act: action, name: target } = btn.dataset;
+      try {
+        const confirmKey = action === "delete" ? `delete:${target}` : action === "save" && Object.hasOwn(data.outfits, name.trim()) ? `save:${name.trim()}` : null;
+        if (confirmKey && armed !== confirmKey) {
+          armed = confirmKey;
+          btn.textContent = action === "save" ? "Click again to overwrite" : "Click again";
+          return;
         }
+        armed = null;
+        if (action === "export") {
+          code = exportCode(opts);
+          status = "Exported.";
+        }
+        if (action === "copy") {
+          await navigator.clipboard.writeText(code);
+          status = "Copied.";
+        }
+        if (action === "import" || action === "wear") {
+          const r = applyCode(action === "wear" ? data.outfits[target] : code, opts, opts.keepLocks);
+          status = `Applied ${r.added} item(s)` + (r.skipped ? `, skipped ${r.skipped} behind locks or duplicates.` : ".");
+        }
+        if (action === "load") {
+          code = data.outfits[target];
+          name = target;
+          status = "Code loaded.";
+        }
+        if (action === "save") {
+          const key = name.trim();
+          if (!key || key === "__proto__") throw new Error("Enter another outfit name.");
+          status = store(key, exportCode(opts)) ? `Saved "${key}".` : "Not saved: account storage limit or unreadable old data.";
+        }
+        if (action === "delete") status = store(target, void 0) ? `Deleted "${target}".` : "Could not delete.";
+      } catch (err) {
+        status = err.message;
+        logError("wardrobe", err, { action });
+      }
+      render();
     }
+    render();
+  }
 
-    function handleAuraCommand(rawArgs = "") {
-        const parts = rawArgs.trim().split(/\s+/).filter(Boolean);
-        const sub = (parts[0] || "help").toLowerCase();
-
-        if (sub === "help") {
-            sendLocal(getCommandSummary());
-            return;
-        }
-        if (sub === "errors") {
-            if ((parts[1] || "").toLowerCase() === "clear") {
-                errorLogs.length = 0;
-                if (typeof renderErrorLogTabFn === "function") renderErrorLogTabFn();
-                sendLocal("[ChaosAura] Error log cleared.");
-                return;
-            }
-            if (!errorLogs.length) {
-                sendLocal("[ChaosAura] No errors recorded.");
-                return;
-            }
-            const summary = errorLogs.slice(0, 5).map((e) => `[${e.time}] ${e.source}: ${e.message}`).join("\n");
-            sendLocal(`[ChaosAura] Recent errors (${errorLogs.length}):\n${summary}`);
-            return;
-        }
-        if (sub === "on") {
-            config.enabled = true;
-            snapshotCurrent();
-            sendLocal("[ChaosAura] Enabled and re-snapshotted current appearance.");
-            return;
-        }
-        if (sub === "off") {
-            config.enabled = false;
-            sendLocal("[ChaosAura] Disabled.");
-            return;
-        }
-        if (sub === "snapshot") {
-            snapshotCurrent();
-            sendLocal("[ChaosAura] Snapshot updated to current appearance and pose.");
-            return;
-        }
-        if (sub === "retribution") {
-            const mode = (parts[1] || "").toLowerCase();
-            config.retribution = mode === "on" ? true : mode === "off" ? false : !config.retribution;
-            sendLocal(`[ChaosAura] Retribution is now ${config.retribution ? "ON" : "OFF"}.`);
-            return;
-        }
-        if (sub === "whitelist") {
-            const action = (parts[1] || "list").toLowerCase();
-            const id = Number(parts[2]);
-            if (action === "list") {
-                sendLocal(`[ChaosAura] Whitelist: ${config.whiteList.length ? config.whiteList.join(", ") : "(empty)"}`);
-                return;
-            }
-            if (!Number.isInteger(id) || id <= 0) {
-                sendLocal("[ChaosAura] Please provide a valid numeric MemberNumber, e.g. /aura whitelist add 12345");
-                return;
-            }
-            if (action === "add") {
-                if (!config.whiteList.includes(id)) config.whiteList.push(id);
-                sendLocal(`[ChaosAura] Added ${id} to whitelist.`);
-                return;
-            }
-            if (action === "remove") {
-                config.whiteList = config.whiteList.filter((x) => x !== id);
-                sendLocal(`[ChaosAura] Removed ${id} from whitelist.`);
-                return;
-            }
-        }
-        sendLocal(getCommandSummary());
-    }
-
-    function registerCommands() {
-        if (Array.isArray(window.CommandList)) {
-            const exists = window.CommandList.some((cmd) => cmd && cmd.Tag === "aura");
-            if (!exists) {
-                window.CommandList.push({
-                    Tag: "aura",
-                    Description: "Control Chaos Aura settings (/aura help)",
-                    Action: (args) => handleAuraCommand(args)
-                });
-            }
-        }
-    }
-
-    registerCommands();
-
-    window.addEventListener("error", (event) => {
-        if (event?.filename && !event.filename.includes("aura.js") && !event.filename.includes("chaos-aura")) {
-            return;
-        }
-        logError("window.error", event.error || event.message, {
-            filename: event.filename || null,
-            line: event.lineno || null,
-            col: event.colno || null
-        });
-    });
-
-    window.addEventListener("unhandledrejection", (event) => {
-        logError("unhandledrejection", event.reason);
-    });
-
-    if (typeof bcModSDK !== "undefined" && typeof bcModSDK.registerMod === "function") {
-        const mod = bcModSDK.registerMod({
-            name: "ChaosAuraStandalone",
-            fullName: "Chaos Aura Standalone",
-            version: "1.2.0"
-        });
-
-        mod.hookFunction("ChatRoomSyncItem", 0, (args, next) => {
-            const ret = next(args);
-            const data = args[0];
-            if (data?.Item?.Target === Player.MemberNumber) {
-                scheduleSelfRevert(data?.Source);
-            } else if (pendingTimer === null) {
-                snapshotCurrent();
-            }
-            return ret;
-        });
-
-        mod.hookFunction("ChatRoomSyncSingle", 0, (args, next) => {
-            const ret = next(args);
-            const data = args[0];
-            if (data?.Character?.MemberNumber === Player.MemberNumber) {
-                scheduleSelfRevert(data?.SourceMemberNumber);
-            } else if (pendingTimer === null) {
-                snapshotCurrent();
-            }
-            return ret;
-        });
-
-        mod.hookFunction("ChatRoomCharacterItemUpdate", 0, (args, next) => {
-            const ret = next(args);
-            const [target] = args;
-            if (target?.MemberNumber === Player.MemberNumber && pendingTimer === null) {
-                snapshotCurrent();
-            }
-            return ret;
-        });
-
-        mod.hookFunction("CommandParse", 0, (args, next) => {
-            const input = typeof args?.[0] === "string" ? args[0].trim() : "";
-            if (/^\/aura(?:\s|$)/i.test(input)) {
-                handleAuraCommand(input.replace(/^\/aura/i, ""));
-                return;
-            }
-            return next(args);
-        });
-    } else {
-        const origSyncItem = window.ChatRoomSyncItem;
-        if (typeof origSyncItem === "function") {
-            window.ChatRoomSyncItem = function (...args) {
-                const ret = origSyncItem.apply(this, args);
-                const data = args[0];
-                if (data?.Item?.Target === Player.MemberNumber) {
-                    scheduleSelfRevert(data?.Source);
-                } else if (pendingTimer === null) {
-                    snapshotCurrent();
-                }
-                return ret;
-            };
-        }
-        const origSyncSingle = window.ChatRoomSyncSingle;
-        if (typeof origSyncSingle === "function") {
-            window.ChatRoomSyncSingle = function (...args) {
-                const ret = origSyncSingle.apply(this, args);
-                const data = args[0];
-                if (data?.Character?.MemberNumber === Player.MemberNumber) {
-                    scheduleSelfRevert(data?.SourceMemberNumber);
-                } else if (pendingTimer === null) {
-                    snapshotCurrent();
-                }
-                return ret;
-            };
-        }
-        const origCommandParse = window.CommandParse;
-        if (typeof origCommandParse === "function") {
-            window.CommandParse = function (...args) {
-                const input = typeof args?.[0] === "string" ? args[0].trim() : "";
-                if (/^\/aura(?:\s|$)/i.test(input)) {
-                    handleAuraCommand(input.replace(/^\/aura/i, ""));
-                    return;
-                }
-                return origCommandParse.apply(this, args);
-            };
-        }
-    }
-
-    function mountOverlayUI() {
-        if (document.getElementById("chaos-aura-overlay-root")) return;
-
-        const style = document.createElement("style");
-        style.textContent = `
+  // src/ui/panel.js
+  function mountPanel() {
+    const style = document.createElement("style");
+    style.textContent = `
             #chaos-aura-toggle {
                 position: fixed; right: 16px; bottom: 16px; z-index: 99999;
                 padding: 8px 12px; border-radius: 8px; border: 1px solid #6b7280;
@@ -538,59 +904,42 @@
             .ca-log-item { border-bottom: 1px solid #334155; padding: 6px 0; font-family: monospace; font-size: 11px; word-break: break-word; }
             .ca-log-item:last-child { border-bottom: none; }
         `;
-        document.head.appendChild(style);
-
-        const root = document.createElement("div");
-        root.id = "chaos-aura-overlay-root";
-        root.innerHTML = `
-            <button id="chaos-aura-toggle" type="button">Aura & Restraints</button>
-            <div id="chaos-aura-panel">
-                <h3 id="ca-drag-handle"><span>Chaos Aura & Restraints</span><button id="ca-close" class="ca-btn" type="button">X</button></h3>
-                <div class="ca-tabs">
-                    <button class="ca-tab active" data-tab="restraints" type="button">Restraints</button>
-                    <button class="ca-tab" data-tab="aura" type="button">Aura Controls</button>
-                    <button class="ca-tab" data-tab="errors" type="button" id="ca-tab-errors-btn">Errors (0)</button>
-                </div>
-                <div id="ca-tab-restraints"></div>
-                <div id="ca-tab-aura" style="display:none;"></div>
-                <div id="ca-tab-errors" style="display:none;"></div>
-            </div>
-        `;
-        document.body.appendChild(root);
-
-        const toggleBtn = document.getElementById("chaos-aura-toggle");
-        const panel = document.getElementById("chaos-aura-panel");
-        const closeBtn = document.getElementById("ca-close");
-        const dragHandle = document.getElementById("ca-drag-handle");
-        const restraintsTab = document.getElementById("ca-tab-restraints");
-        const auraTab = document.getElementById("ca-tab-aura");
-        const errorsTab = document.getElementById("ca-tab-errors");
-        const errorsTabBtn = document.getElementById("ca-tab-errors-btn");
-
-        let selectedGroupKey = null;
-        let showAllItems = false;
-
-        function updateErrorBadge() {
-            if (errorsTabBtn) {
-                errorsTabBtn.textContent = `Errors (${errorLogs.length})`;
-                errorsTabBtn.style.borderColor = errorLogs.length ? "#ef4444" : "#374151";
-            }
-        }
-
-        function renderErrorLogTab() {
-            updateErrorBadge();
-            if (!errorsTab) return;
-            const listHtml = errorLogs.length
-                ? errorLogs.map((e) => `
+    document.head.appendChild(style);
+    const root = document.createElement("div");
+    root.id = "chaos-aura-overlay-root";
+    const tabs = [["restraints", "Restraints"], ["wardrobe", "Wardrobe"], ["aura", "Aura"], ["errors", "Errors"]];
+    root.innerHTML = `
+        <button id="chaos-aura-toggle" type="button">RiftAura</button>
+        <div id="chaos-aura-panel">
+            <h3 id="ca-drag-handle"><span>RiftAura</span><button id="ca-close" class="ca-btn" type="button">X</button></h3>
+            <div class="ca-tabs">${tabs.map(([id, label]) => `<button class="ca-tab" data-tab="${id}" id="ca-tab-${id}-btn" type="button">${label}</button>`).join("")}</div>
+            ${tabs.map(([id]) => `<div id="ca-tab-${id}"></div>`).join("")}
+        </div>`;
+    document.body.appendChild(root);
+    const $ = (id) => document.getElementById(id);
+    const panel = $("chaos-aura-panel");
+    const closeBtn = $("ca-close");
+    const dragHandle = $("ca-drag-handle");
+    const auraTab = $("ca-tab-aura");
+    const errorsTab = $("ca-tab-errors");
+    const errorsTabBtn = $("ca-tab-errors-btn");
+    function updateErrorBadge() {
+      if (errorsTabBtn) {
+        errorsTabBtn.textContent = `Errors (${errorLogs.length})`;
+        errorsTabBtn.style.borderColor = errorLogs.length ? "#ef4444" : "#374151";
+      }
+    }
+    function renderErrorLogTab() {
+      updateErrorBadge();
+      if (!errorsTab) return;
+      const listHtml = errorLogs.length ? errorLogs.map((e) => `
                     <div class="ca-log-item">
-                        <div><strong>${e.source}</strong> <span class="ca-muted">${e.time}</span></div>
-                        <div>${e.message}</div>
-                        ${e.meta ? `<div class="ca-muted">meta: ${JSON.stringify(e.meta)}</div>` : ""}
+                        <div><strong>${escapeHtml(e.source)}</strong> <span class="ca-muted">${e.time}</span></div>
+                        <div>${escapeHtml(e.message)}</div>
+                        ${e.meta ? `<div class="ca-muted">meta: ${escapeHtml(JSON.stringify(e.meta))}</div>` : ""}
                     </div>
-                `).join("")
-                : `<div class="ca-muted">No errors recorded yet.</div>`;
-
-            errorsTab.innerHTML = `
+                `).join("") : `<div class="ca-muted">No errors recorded yet.</div>`;
+      errorsTab.innerHTML = `
                 <div class="ca-card">
                     <div class="ca-row">
                         <button class="ca-btn" id="ca-err-refresh" type="button">Refresh</button>
@@ -600,26 +949,24 @@
                     <div style="max-height:320px;overflow:auto;">${listHtml}</div>
                 </div>
             `;
-
-            document.getElementById("ca-err-refresh").onclick = renderErrorLogTab;
-            document.getElementById("ca-err-clear").onclick = () => {
-                errorLogs.length = 0;
-                renderErrorLogTab();
-            };
-            document.getElementById("ca-err-copy").onclick = async () => {
-                const payload = JSON.stringify(errorLogs, null, 2);
-                try {
-                    await navigator.clipboard.writeText(payload);
-                    sendLocal("[ChaosAura] Error log copied to clipboard.");
-                } catch (err) {
-                    logError("clipboard.writeText", err);
-                }
-            };
+      document.getElementById("ca-err-refresh").onclick = renderErrorLogTab;
+      document.getElementById("ca-err-clear").onclick = () => {
+        errorLogs.length = 0;
+        renderErrorLogTab();
+      };
+      document.getElementById("ca-err-copy").onclick = async () => {
+        const payload = JSON.stringify(errorLogs, null, 2);
+        try {
+          await navigator.clipboard.writeText(payload);
+          sendLocal("[RiftAura] Error log copied to clipboard.");
+        } catch (err) {
+          logError("clipboard.writeText", err);
         }
-        renderErrorLogTabFn = renderErrorLogTab;
-
-        function renderAuraTab() {
-            auraTab.innerHTML = `
+      };
+    }
+    hooks.onError = renderErrorLogTab;
+    function renderAuraTab() {
+      auraTab.innerHTML = `
                 <div class="ca-card">
                     <div class="ca-row">
                         <label><input type="checkbox" id="ca-enabled" ${config.enabled ? "checked" : ""}> Aura Enabled</label>
@@ -638,205 +985,129 @@
                     </div>
                 </div>
             `;
-            document.getElementById("ca-enabled").onchange = (e) => { config.enabled = e.target.checked; if (config.enabled) snapshotCurrent(); };
-            document.getElementById("ca-retrib").onchange = (e) => { config.retribution = e.target.checked; };
-            document.getElementById("ca-itemsonly").onchange = (e) => { config.itemsOnly = e.target.checked; };
-            document.getElementById("ca-restraints").onchange = (e) => { config.restraintsOnly = e.target.checked; };
-            document.getElementById("ca-snap").onclick = () => { snapshotCurrent(); sendLocal("[ChaosAura] Snapshotted."); };
-            document.getElementById("ca-wl-add").onclick = () => {
-                const n = Number(document.getElementById("ca-wl-id").value);
-                if (Number.isInteger(n) && n > 0 && !config.whiteList.includes(n)) config.whiteList.push(n);
-                renderAuraTab();
-            };
-            document.getElementById("ca-wl-rem").onclick = () => {
-                const n = Number(document.getElementById("ca-wl-id").value);
-                config.whiteList = config.whiteList.filter((x) => x !== n);
-                renderAuraTab();
-            };
-        }
-
-        function renderRestraintsTab() {
-            const entries = getEquippedItems(showAllItems);
-            const entry = entries.find((e) => e.groupKey === selectedGroupKey) || entries[0] || null;
-            selectedGroupKey = entry?.groupKey ?? null;
-
-            const toggleHtml = `<label><input type="checkbox" id="ca-show-all" ${showAllItems ? "checked" : ""}> Include non-restraint items</label>`;
-            const bindToggle = () => {
-                document.getElementById("ca-show-all").onchange = (e) => { showAllItems = e.target.checked; renderRestraintsTab(); };
-                document.getElementById("ca-refresh-list").onclick = renderRestraintsTab;
-            };
-
-            if (!entry) {
-                restraintsTab.innerHTML = `<div class="ca-card"><div class="ca-muted">No restraints equipped.</div>
-                    <div class="ca-row">${toggleHtml}<button class="ca-btn" id="ca-refresh-list" type="button">Refresh</button></div></div>`;
-                bindToggle();
-                return;
-            }
-
-            const item = entry.item;
-            const prop = item.Property || {};
-            const backupKey = `${entry.groupKey}/${item.Asset.Name}`;
-            const controls = collectControls(getArchetypeData(item.Asset), prop.TypeRecord || {});
-            const textNames = controls.texts.map((t) => t.name);
-            const hidden = ["Difficulty", "OverridePriority", "LockedBy", "LockMemberNumber", "Type"];
-            // Extra fields: only simple values this item already has
-            const extras = Object.entries(prop).filter(([k, v]) =>
-                ["number", "boolean"].includes(typeof v) && !hidden.includes(k) && !textNames.includes(k));
-            const colors = Array.isArray(item.Color) ? item.Color : [item.Color ?? "Default"];
-
-            const itemsHtml = entries.map((e) =>
-                `<option value="${e.groupKey}" ${e.groupKey === entry.groupKey ? "selected" : ""}>${escapeHtml(e.item.Asset.Description || e.item.Asset.Name)} (${e.groupKey})</option>`
-            ).join("");
-
-            const selectsHtml = controls.selects.map((c) => `
-                <label>${escapeHtml(c.title)}
-                    <select class="ca-panel-input ca-type" data-key="${escapeHtml(c.key)}">
-                        ${c.options.map((o) => `<option value="${o.value}" ${o.value === c.current ? "selected" : ""}>${escapeHtml(o.label)}</option>`).join("")}
-                    </select>
-                </label>`).join("");
-
-            const textsHtml = controls.texts.map((t) => `
-                <label>${escapeHtml(t.name)}
-                    <input class="ca-panel-input ca-text" data-key="${escapeHtml(t.name)}" maxlength="${t.max ?? 100}" value="${escapeHtml(prop[t.name])}">
-                </label>`).join("");
-
-            const extrasHtml = extras.map(([k, v]) => `
-                <label>${escapeHtml(k)}
-                    <input class="ca-panel-input ca-extra" data-key="${escapeHtml(k)}" ${typeof v === "boolean" ? `type="checkbox" ${v ? "checked" : ""}` : `type="number" value="${v}"`}>
-                </label>`).join("");
-
-            restraintsTab.innerHTML = `
-                <div class="ca-card">
-                    <div class="ca-row">
-                        <select id="ca-item-select" class="ca-panel-input">${itemsHtml}</select>
-                        <button class="ca-btn" id="ca-refresh-list" type="button">Refresh</button>
-                    </div>
-                    <div class="ca-row">${toggleHtml}</div>
-                    ${prop.LockedBy ? `<div class="ca-muted">Locked: ${escapeHtml(prop.LockedBy)}</div>` : ""}
-                </div>
-                <div class="ca-card">
-                    <div class="ca-grid">${selectsHtml}${textsHtml}${extrasHtml}
-                        <label>Difficulty<input id="ca-diff" class="ca-panel-input" type="number" value="${item.Difficulty ?? 0}"></label>
-                        <label>Colors (comma separated)<input id="ca-color" class="ca-panel-input" value="${escapeHtml(colors.join(", "))}"></label>
-                    </div>
-                    ${selectsHtml || textsHtml ? "" : `<div class="ca-muted">This item has no type options.</div>`}
-                    <div class="ca-row">
-                        <button class="ca-btn primary" id="ca-apply" type="button">Apply & Sync</button>
-                        <button class="ca-btn" id="ca-revert" type="button" ${backups.has(backupKey) ? "" : "disabled"}>Undo all edits</button>
-                    </div>
-                </div>
-            `;
-
-            bindToggle();
-            document.getElementById("ca-item-select").onchange = (e) => { selectedGroupKey = e.target.value; renderRestraintsTab(); };
-
-            const backup = () => {
-                if (!backups.has(backupKey)) {
-                    backups.set(backupKey, structuredClone({ Property: item.Property || {}, Color: item.Color, Difficulty: item.Difficulty }));
-                }
-            };
-
-            // Type changes go through the game so layers, poses and effects update
-            restraintsTab.querySelectorAll(".ca-type").forEach((el) => {
-                el.onchange = () => {
-                    try {
-                        backup();
-                        pauseAuraGuard(1200);
-                        const record = { ...(item.Property?.TypeRecord || {}), [el.dataset.key]: Number(el.value) };
-                        ExtendedItemSetOptionByRecord(Player, item, record, { push: false, refresh: true, C_Source: Player });
-                        syncEquippedItem(entry);
-                        renderRestraintsTab();
-                    } catch (err) {
-                        logError("setType", err, { groupKey: entry.groupKey });
-                    }
-                };
-            });
-
-            document.getElementById("ca-apply").onclick = () => {
-                try {
-                    backup();
-                    item.Property = item.Property || {};
-                    restraintsTab.querySelectorAll(".ca-text").forEach((el) => { item.Property[el.dataset.key] = el.value; });
-                    restraintsTab.querySelectorAll(".ca-extra").forEach((el) => {
-                        item.Property[el.dataset.key] = el.type === "checkbox" ? el.checked : Number(el.value) || 0;
-                    });
-                    item.Difficulty = Number(document.getElementById("ca-diff").value) || 0;
-                    const newColors = document.getElementById("ca-color").value.split(",").map((c) => c.trim()).filter(Boolean);
-                    if (newColors.length) item.Color = Array.isArray(item.Color) ? newColors : newColors[0];
-                    syncEquippedItem(entry);
-                    renderRestraintsTab();
-                    sendLocal(`[ChaosAura] Updated ${entry.groupKey}.`);
-                } catch (err) {
-                    logError("apply", err, { groupKey: entry.groupKey });
-                }
-            };
-
-            document.getElementById("ca-revert").onclick = () => {
-                try {
-                    const snap = backups.get(backupKey);
-                    if (!snap) return;
-                    Object.assign(item, structuredClone(snap));
-                    backups.delete(backupKey);
-                    syncEquippedItem(entry);
-                    renderRestraintsTab();
-                } catch (err) {
-                    logError("revert", err, { groupKey: entry.groupKey });
-                }
-            };
-        }
-
-        toggleBtn.onclick = () => {
-            panel.classList.toggle("open");
-            if (panel.classList.contains("open")) {
-                renderRestraintsTab();
-                renderAuraTab();
-                renderErrorLogTab();
-            }
-        };
-        closeBtn.onclick = () => panel.classList.remove("open");
-
-        document.querySelectorAll(".ca-tab").forEach((btn) => {
-            btn.onclick = () => {
-                document.querySelectorAll(".ca-tab").forEach((b) => b.classList.remove("active"));
-                btn.classList.add("active");
-                const tab = btn.dataset.tab;
-                restraintsTab.style.display = tab === "restraints" ? "block" : "none";
-                auraTab.style.display = tab === "aura" ? "block" : "none";
-                errorsTab.style.display = tab === "errors" ? "block" : "none";
-                if (tab === "aura") renderAuraTab();
-                else if (tab === "errors") renderErrorLogTab();
-                else renderRestraintsTab();
-            };
-        });
-
-        let dragOffset = null;
-        dragHandle.onmousedown = (e) => {
-            if (e.target === closeBtn) return;
-            const rect = panel.getBoundingClientRect();
-            dragOffset = { x: e.clientX - rect.left, y: e.clientY - rect.top };
-            panel.style.right = "auto";
-            panel.style.bottom = "auto";
-            panel.style.left = `${rect.left}px`;
-            panel.style.top = `${rect.top}px`;
-        };
-        window.addEventListener("mousemove", (e) => {
-            if (!dragOffset) return;
-            panel.style.left = `${Math.max(0, e.clientX - dragOffset.x)}px`;
-            panel.style.top = `${Math.max(0, e.clientY - dragOffset.y)}px`;
-        });
-        window.addEventListener("mouseup", () => { dragOffset = null; });
-        updateErrorBadge();
+      document.getElementById("ca-enabled").onchange = (e) => {
+        config.enabled = e.target.checked;
+        if (config.enabled) snapshotCurrent();
+        saveData();
+      };
+      document.getElementById("ca-retrib").onchange = (e) => {
+        config.retribution = e.target.checked;
+        saveData();
+      };
+      document.getElementById("ca-itemsonly").onchange = (e) => {
+        config.itemsOnly = e.target.checked;
+        saveData();
+      };
+      document.getElementById("ca-restraints").onchange = (e) => {
+        config.restraintsOnly = e.target.checked;
+        saveData();
+      };
+      document.getElementById("ca-snap").onclick = () => {
+        snapshotCurrent();
+        sendLocal("[RiftAura] Snapshotted.");
+      };
+      document.getElementById("ca-wl-add").onclick = () => {
+        const n = Number(document.getElementById("ca-wl-id").value);
+        if (Number.isInteger(n) && n > 0 && !config.whiteList.includes(n)) config.whiteList.push(n);
+        saveData();
+        renderAuraTab();
+      };
+      document.getElementById("ca-wl-rem").onclick = () => {
+        const n = Number(document.getElementById("ca-wl-id").value);
+        config.whiteList = config.whiteList.filter((x) => x !== n);
+        saveData();
+        renderAuraTab();
+      };
     }
-
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", mountOverlayUI);
-    } else {
-        mountOverlayUI();
+    const render = {
+      restraints: () => mountEditor($("ca-tab-restraints")),
+      wardrobe: () => mountWardrobe($("ca-tab-wardrobe")),
+      aura: renderAuraTab,
+      errors: renderErrorLogTab
+    };
+    function show(active) {
+      for (const [id] of tabs) {
+        $(`ca-tab-${id}`).style.display = id === active ? "block" : "none";
+        $(`ca-tab-${id}-btn`).classList.toggle("active", id === active);
+      }
+      render[active]();
     }
+    let current = "restraints";
+    for (const [id] of tabs) $(`ca-tab-${id}-btn`).onclick = () => {
+      current = id;
+      show(id);
+    };
+    $("chaos-aura-toggle").onclick = () => {
+      panel.classList.toggle("open");
+      if (panel.classList.contains("open")) show(current);
+    };
+    closeBtn.onclick = () => panel.classList.remove("open");
+    let dragOffset = null;
+    dragHandle.onmousedown = (e) => {
+      if (e.target === closeBtn) return;
+      const rect = panel.getBoundingClientRect();
+      dragOffset = { x: e.clientX - rect.left, y: e.clientY - rect.top };
+      panel.style.right = "auto";
+      panel.style.bottom = "auto";
+      panel.style.left = `${rect.left}px`;
+      panel.style.top = `${rect.top}px`;
+    };
+    window.addEventListener("mousemove", (e) => {
+      if (!dragOffset) return;
+      panel.style.left = `${Math.max(0, e.clientX - dragOffset.x)}px`;
+      panel.style.top = `${Math.max(0, e.clientY - dragOffset.y)}px`;
+    });
+    window.addEventListener("mouseup", () => {
+      dragOffset = null;
+    });
+    updateErrorBadge();
+  }
 
-    window.__chaosAuraConfig = config;
-    window.__chaosAuraSnapshot = snapshotCurrent;
-    window.__chaosAuraErrors = errorLogs;
-    console.log("[ChaosAura] Standalone v1.2.0 with Overlay UI & Error Log loaded.");
-    sendLocal(getCommandSummary());
+  // src/main.js
+  function start() {
+    const mod = import_bondage_club_mod_sdk.default.registerMod({
+      name: "RiftAura",
+      fullName: "RiftAura",
+      version: VERSION,
+      repository: "https://github.com/ft-urmistress/RiftAura"
+    });
+    loadData();
+    snapshotCurrent();
+    const keepBaseline = () => {
+      if (!isPending()) snapshotCurrent();
+    };
+    const watch = (name, isMine, source) => mod.hookFunction(name, 0, (args, next) => {
+      const ret = next(args);
+      if (isMine(args[0])) scheduleSelfRevert(source(args[0]));
+      else keepBaseline();
+      return ret;
+    });
+    watch("ChatRoomSyncItem", (d) => d?.Item?.Target === Player.MemberNumber, (d) => d?.Source);
+    watch("ChatRoomSyncSingle", (d) => d?.Character?.MemberNumber === Player.MemberNumber, (d) => d?.SourceMemberNumber);
+    mod.hookFunction("ChatRoomCharacterItemUpdate", 0, (args, next) => {
+      const ret = next(args);
+      if (args[0]?.MemberNumber === Player.MemberNumber) keepBaseline();
+      return ret;
+    });
+    mod.hookFunction("CommandParse", 0, (args, next) => {
+      const input = typeof args[0] === "string" ? args[0].trim() : "";
+      if (!/^\/aura(?:\s|$)/i.test(input)) return next(args);
+      handleAuraCommand(input.slice(5));
+      ElementValue("InputChat", "");
+    });
+    mountPanel();
+    sendLocal(`[RiftAura] ${VERSION} loaded. Use /aura help.`);
+  }
+  if (!window.__riftAuraLoaded) {
+    window.__riftAuraLoaded = true;
+    const timer = setInterval(() => {
+      if (typeof Player === "undefined" || !Player?.MemberNumber || !Player.ExtensionSettings) return;
+      clearInterval(timer);
+      try {
+        start();
+      } catch (err) {
+        logError("start", err);
+      }
+    }, 1e3);
+  }
 })();
