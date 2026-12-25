@@ -1,6 +1,6 @@
 # RiftAura
 
-Bondage Club addon: restraint editor, restraint removal, appearance import/export, account outfits and a protective aura.
+Bondage Club addon: restraint editor, restraint removal, appearance import/export, account outfits, a protective aura and account cheats.
 
 ## Install
 Userscript (Tampermonkey): install `riftaura.user.js`.

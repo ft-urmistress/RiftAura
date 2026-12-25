@@ -74,8 +74,13 @@ function getChangedGroups(before, after) {
         const a = find(before, group);
         const b = find(after, group);
         if (JSON.stringify(a) === JSON.stringify(b)) return false;
-        if (config.restraintsOnly) return [a, b].some((i) => i && isRestraintBundle(i));
-        return !config.itemsOnly || group.startsWith("Item");
+        if (group.startsWith("Item")) {
+            return config.triggers.items && (!config.restraintsOnly || [a, b].some((i) => i && isRestraintBundle(i)));
+        }
+        return config.triggers.clothes && [a, b].some((i) => {
+            const asset = i && AssetGet(Player.AssetFamily, i.Group, i.Name);
+            return asset?.Group?.Category === "Appearance" && asset.Group.Clothing;
+        });
     });
 }
 
@@ -110,7 +115,8 @@ function applySelfRevertAndRetribution(attackerMemberNumber) {
         const currentPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
 
         const changedGroups = getChangedGroups(lastAppearance, currentAppearance);
-        if (!changedGroups.length && JSON.stringify(lastPose) === JSON.stringify(currentPose)) {
+        const poseChanged = config.triggers.pose && JSON.stringify(lastPose) !== JSON.stringify(currentPose);
+        if (!changedGroups.length && !poseChanged) {
             snapshotCurrent();
             return;
         }
@@ -121,7 +127,7 @@ function applySelfRevertAndRetribution(attackerMemberNumber) {
 
         if (changedGroups.length) restoreGroups(changedGroups);
 
-        if (JSON.stringify(lastPose) !== JSON.stringify(currentPose) && typeof ServerSend === "function") {
+        if (poseChanged && typeof ServerSend === "function") {
             Player.ActivePose = [...lastPose];
             if (typeof CharacterRefresh === "function") {
                 CharacterRefresh(Player, false);

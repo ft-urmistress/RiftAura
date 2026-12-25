@@ -3,6 +3,7 @@ import { snapshotCurrent } from "../aura.js";
 import { saveData } from "../storage.js";
 import { mountEditor } from "./editor.js";
 import { mountWardrobe } from "./wardrobe.js";
+import { mountCheats } from "./cheats.js";
 
 export function mountPanel() {
     const style = document.createElement("style");
@@ -38,7 +39,7 @@ export function mountPanel() {
 
     const root = document.createElement("div");
     root.id = "chaos-aura-overlay-root";
-    const tabs = [["restraints", "Restraints"], ["wardrobe", "Wardrobe"], ["aura", "Aura"], ["errors", "Errors"]];
+    const tabs = [["restraints", "Restraints"], ["wardrobe", "Wardrobe"], ["aura", "Aura"], ["cheats", "Cheats"], ["errors", "Errors"]];
     root.innerHTML = `
         <button id="chaos-aura-toggle" type="button">RiftAura</button>
         <div id="chaos-aura-panel">
@@ -108,10 +109,14 @@ export function mountPanel() {
             auraTab.innerHTML = `
                 <div class="ca-card">
                     <div class="ca-row">
-                        <label><input type="checkbox" id="ca-enabled" ${config.enabled ? "checked" : ""}> Aura Enabled</label>
+                        <label><input type="checkbox" id="ca-enabled" ${config.enabled ? "checked" : ""}> Enabled</label>
                         <label><input type="checkbox" id="ca-retrib" ${config.retribution ? "checked" : ""}> Retribution</label>
-                        <label><input type="checkbox" id="ca-itemsonly" ${config.itemsOnly ? "checked" : ""}> Items Only</label>
-                        <label><input type="checkbox" id="ca-restraints" ${config.restraintsOnly ? "checked" : ""}> Restraints Only</label>
+                    </div>
+                    <strong>Triggers:</strong>
+                    ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"]].map(([k, l]) =>
+                        `<div class="ca-row"><label><input type="checkbox" data-trigger="${k}" ${config.triggers[k] ? "checked" : ""}> ${l}</label></div>`).join("")}
+                    <div class="ca-row">
+                        <label><input type="checkbox" id="ca-restraints" ${config.restraintsOnly ? "checked" : ""}> Ignore item changes that are not restraints</label>
                     </div>
                     <div class="ca-row">
                         <button class="ca-btn" id="ca-snap" type="button">Snapshot Now</button>
@@ -126,8 +131,10 @@ export function mountPanel() {
             `;
             document.getElementById("ca-enabled").onchange = (e) => { config.enabled = e.target.checked; if (config.enabled) snapshotCurrent(); saveData(); };
             document.getElementById("ca-retrib").onchange = (e) => { config.retribution = e.target.checked; saveData(); };
-            document.getElementById("ca-itemsonly").onchange = (e) => { config.itemsOnly = e.target.checked; saveData(); };
             document.getElementById("ca-restraints").onchange = (e) => { config.restraintsOnly = e.target.checked; saveData(); };
+            auraTab.querySelectorAll("[data-trigger]").forEach((c) => {
+                c.onchange = () => { config.triggers[c.dataset.trigger] = c.checked; snapshotCurrent(); saveData(); };
+            });
             document.getElementById("ca-snap").onclick = () => { snapshotCurrent(); sendLocal("[RiftAura] Snapshotted."); };
             document.getElementById("ca-wl-add").onclick = () => {
                 const n = Number(document.getElementById("ca-wl-id").value);
@@ -147,6 +154,7 @@ export function mountPanel() {
         restraints: () => mountEditor($("ca-tab-restraints")),
         wardrobe: () => mountWardrobe($("ca-tab-wardrobe")),
         aura: renderAuraTab,
+        cheats: () => mountCheats($("ca-tab-cheats")),
         errors: renderErrorLogTab
     };
     function show(active) {

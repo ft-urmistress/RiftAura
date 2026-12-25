@@ -28,7 +28,7 @@
   // node_modules/bondage-club-mod-sdk/dist/bcmodsdk.js
   var require_bcmodsdk = __commonJS({
     "node_modules/bondage-club-mod-sdk/dist/bcmodsdk.js"(exports) {
-      var bcModSdk2 = function() {
+      var bcModSdk3 = function() {
         "use strict";
         const o = "1.2.0";
         function e(o2) {
@@ -189,11 +189,19 @@ One of mods you are using is using an old version of SDK. It will work for now b
   });
 
   // src/main.js
-  var import_bondage_club_mod_sdk = __toESM(require_bcmodsdk());
+  var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.0.0";
-  var config = { enabled: true, retribution: true, itemsOnly: true, restraintsOnly: true, delayMs: 150, whiteList: [] };
+  var VERSION = "2.1.0";
+  var config = {
+    enabled: true,
+    retribution: true,
+    restraintsOnly: true,
+    delayMs: 150,
+    whiteList: [],
+    triggers: { clothes: true, items: true, pose: true, magic: false },
+    cheats: {}
+  };
   var errorLogs = [];
   var hooks = { onError: null };
   function logError(source, err, meta = null) {
@@ -270,14 +278,19 @@ One of mods you are using is using an old version of SDK. It will work for now b
     return Boolean(AssetGet(Player.AssetFamily, item.Group, item.Name)?.IsRestraint);
   }
   function getChangedGroups(before, after) {
-    const find = (list, group) => list.find((i) => i.Group === group);
+    const find = (list2, group) => list2.find((i) => i.Group === group);
     const groups = new Set([...before, ...after].map((i) => i.Group));
     return [...groups].filter((group) => {
       const a = find(before, group);
       const b = find(after, group);
       if (JSON.stringify(a) === JSON.stringify(b)) return false;
-      if (config.restraintsOnly) return [a, b].some((i) => i && isRestraintBundle(i));
-      return !config.itemsOnly || group.startsWith("Item");
+      if (group.startsWith("Item")) {
+        return config.triggers.items && (!config.restraintsOnly || [a, b].some((i) => i && isRestraintBundle(i)));
+      }
+      return config.triggers.clothes && [a, b].some((i) => {
+        const asset = i && AssetGet(Player.AssetFamily, i.Group, i.Name);
+        return asset?.Group?.Category === "Appearance" && asset.Group.Clothing;
+      });
     });
   }
   function restoreGroups(groups) {
@@ -303,14 +316,15 @@ One of mods you are using is using an old version of SDK. It will work for now b
       const currentAppearance = ServerAppearanceBundle(Player.Appearance);
       const currentPose = Array.isArray(Player.ActivePose) ? [...Player.ActivePose] : [];
       const changedGroups = getChangedGroups(lastAppearance, currentAppearance);
-      if (!changedGroups.length && JSON.stringify(lastPose) === JSON.stringify(currentPose)) {
+      const poseChanged = config.triggers.pose && JSON.stringify(lastPose) !== JSON.stringify(currentPose);
+      if (!changedGroups.length && !poseChanged) {
         snapshotCurrent();
         return;
       }
       const beforeSet = new Set(lastAppearance.map((i) => JSON.stringify(i)));
       const addedItems = currentAppearance.filter((i) => changedGroups.includes(i.Group) && i.Group.startsWith("Item") && !beforeSet.has(JSON.stringify(i)));
       if (changedGroups.length) restoreGroups(changedGroups);
-      if (JSON.stringify(lastPose) !== JSON.stringify(currentPose) && typeof ServerSend === "function") {
+      if (poseChanged && typeof ServerSend === "function") {
         Player.ActivePose = [...lastPose];
         if (typeof CharacterRefresh === "function") {
           CharacterRefresh(Player, false);
@@ -467,6 +481,124 @@ ${summary}`);
     sendLocal(getCommandSummary());
   }
 
+  // src/magic.js
+  var import_bondage_club_mod_sdk = __toESM(require_bcmodsdk());
+  function handleSpell(data2) {
+    try {
+      if (!config.enabled || !config.triggers.magic || data2?.Content !== "LSCGMsg") return false;
+      const sender = data2.Sender;
+      if (typeof sender !== "number" || sender === Player.MemberNumber || config.whiteList.includes(sender)) return false;
+      const message = data2.Dictionary?.[0]?.message;
+      const spell = message?.command?.args?.find((a) => a?.name === "spell")?.value;
+      if (message?.command?.name !== "spell" || !spell || message.target !== Player.MemberNumber) return false;
+      const magic = window.LSCG?.getModule("MagicModule");
+      if (magic?.SpellIsBeneficial?.(spell)) return false;
+      const caster = ChatRoomCharacter.find((c) => c.MemberNumber === sender);
+      if (!caster) return false;
+      const say = (text) => ServerSend("ChatRoomChat", { Type: "Action", Content: text, Dictionary: [{ Tag: text, Text: text }] });
+      say(`${CharacterNickname(caster)}'s spell ${spell.Name} fizzles against ${CharacterNickname(Player)}'s aura.`);
+      const version = import_bondage_club_mod_sdk.default.getModsInfo().find((m) => m.name === "LSCG")?.version;
+      if (config.retribution && version && ServerChatRoomGetAllowItem(Player, caster)) {
+        say(`The spell ${spell.Name} bounces back at ${CharacterNickname(caster)}.`);
+        ServerSend("ChatRoomChat", {
+          Type: "Hidden",
+          Content: "LSCGMsg",
+          Dictionary: [{ message: {
+            IsLSCG: true,
+            type: "command",
+            reply: false,
+            target: sender,
+            version,
+            command: { name: "spell", args: [{ name: "spell", value: spell }] }
+          } }]
+        });
+      }
+      return true;
+    } catch (err) {
+      logError("magic", err);
+      return false;
+    }
+  }
+
+  // src/cheats.js
+  var on = (key) => Boolean(config.cheats[key]);
+  function applySkillBoost() {
+    for (const skill of Player.Skill) {
+      if (on("skillBoost")) {
+        skill.ModifierLevel = 5;
+        skill.ModifierTimeout = Date.now() + 36e5;
+      } else {
+        delete skill.ModifierLevel;
+        delete skill.ModifierTimeout;
+      }
+    }
+    ServerSend("AccountUpdate", { Skill: Player.Skill });
+  }
+  function refreshCanvases() {
+    if (typeof ChatRoomCharacter !== "undefined") ChatRoomCharacter.forEach((c) => CharacterLoadCanvas(c));
+    CharacterLoadCanvas(Player);
+  }
+  function getAllItems() {
+    const owned = new Set(Player.Inventory.map((i) => `${i.Group}/${i.Name}`));
+    let added = 0;
+    for (const asset of Asset) {
+      if (asset.InventoryID == null || owned.has(`${asset.Group.Name}/${asset.Name}`)) continue;
+      InventoryAdd(Player, asset.Name, asset.Group.Name, false);
+      added++;
+    }
+    if (added) ServerPlayerInventorySync();
+    return added;
+  }
+  function loadCheats(mod) {
+    const hook = (name, fn) => {
+      try {
+        mod.hookFunction(name, 0, fn);
+      } catch (err) {
+        logError(`hook:${name}`, err);
+      }
+    };
+    hook("ChatRoomDrawArousalOverlay", (args, next) => on("noArousalOverlay") ? false : next(args));
+    hook("StruggleMinigameStart", (args, next) => {
+      const ret = next(args);
+      const [C, game] = args;
+      if (C?.MemberNumber === Player.MemberNumber && on(`skip${game}`)) {
+        if (game === "LockPick") StruggleLockPickSuccessTime = Date.now();
+        else StruggleProgress = 100;
+      }
+      return ret;
+    });
+    hook("ExtendedItemLoad", (args, next) => {
+      const ret = next(args);
+      const password = DialogFocusSourceItem?.Property?.Password;
+      if (on("showPasswords") && password && CharacterGetCurrent()?.MemberNumber === Player.MemberNumber && ["PasswordPadlock", "TimerPasswordPadlock"].includes(DialogFocusItem?.Asset?.Name)) {
+        setTimeout(() => document.getElementById("Password")?.setAttribute("placeholder", password), 200);
+      }
+      return ret;
+    });
+    hook("CommonDrawAppearanceBuild", (args, next) => {
+      if (on("xray")) {
+        args[0].AppearanceLayers?.forEach(({ Asset: a }) => {
+          if (a.Group?.Clothing) a.DynamicBeforeDraw = true;
+        });
+      }
+      return next(args);
+    });
+    hook("CommonCallFunctionByNameWarn", (args, next) => {
+      const [name, params] = args;
+      if (!on("xray") || !params?.CA || !/Assets(.+)BeforeDraw/i.test(name)) return next(args);
+      const ret = next(args) ?? {};
+      const layerName = (params.L ?? "").trim().slice(1);
+      const layer = params.CA.Asset.Layer.find((l) => l.Name === layerName);
+      ret.Opacity = (ret.Opacity ?? layer?.Opacity ?? params.CA.Asset.Opacity ?? 1) * 0.4;
+      ret.AlphaMasks = [];
+      return ret;
+    });
+    if (on("skillBoost")) applySkillBoost();
+    setInterval(() => {
+      if (on("skillBoost")) applySkillBoost();
+    }, 1e5);
+  }
+
   // src/options.js
   function getArchetypeData(asset) {
     const key = `${asset.Group?.Name}${asset.Name}`;
@@ -571,12 +703,40 @@ ${summary}`);
     const bundle = ServerAppearanceBundle(Player.Appearance.filter((i) => inScope(i, scope)));
     return LZString.compressToBase64(JSON.stringify(bundle));
   }
+  var FORMATS = {
+    base64: (s) => LZString.compressToBase64(s),
+    utf16: (s) => LZString.compressToUTF16(s),
+    btoa: (s) => btoa(encodeURI(s))
+  };
+  function exportCharacter(target, format = "base64") {
+    if (target.MemberNumber !== Player.MemberNumber && (target.HasOnBlacklist?.(Player) || target.HasOnGhostlist?.(Player))) {
+      throw new Error("You are blacklisted or ghosted by this player.");
+    }
+    let bundle = ServerAppearanceBundle(target.Appearance);
+    if (target.MemberNumber !== Player.MemberNumber) bundle = bundle.map(stripLock);
+    return FORMATS[format](JSON.stringify(bundle));
+  }
+  function decode(code) {
+    const raw = String(code ?? "");
+    if (!raw.trim()) throw new Error("Paste a code first.");
+    const attempts = [
+      () => raw.trim(),
+      () => LZString.decompressFromBase64(raw.trim()),
+      () => LZString.decompressFromUTF16(raw),
+      () => decodeURI(atob(raw.trim()))
+    ];
+    for (const attempt of attempts) {
+      try {
+        const value = JSON.parse(attempt());
+        if (Array.isArray(value)) return value;
+      } catch {
+      }
+    }
+    throw new Error("Not a valid appearance code.");
+  }
   function parseCode(code) {
-    let text = String(code ?? "").trim();
-    if (!text) throw new Error("Paste a code first.");
-    if (text[0] !== "[") text = LZString.decompressFromBase64(text);
-    const bundle = text ? JSON.parse(text) : null;
-    if (!Array.isArray(bundle) || !bundle.every((i) => typeof i?.Group === "string" && typeof i?.Name === "string")) {
+    const bundle = decode(code);
+    if (!bundle.every((i) => typeof i?.Group === "string" && typeof i?.Name === "string")) {
       throw new Error("Not a valid appearance code.");
     }
     return bundle;
@@ -777,11 +937,26 @@ ${summary}`);
     let status = "";
     let code = "";
     let name = "";
+    let format = "base64";
+    let targetId = Player.MemberNumber;
+    const people = () => CurrentScreen === "ChatRoom" ? ChatRoomCharacter : [Player];
     const opts = { clothes: true, restraints: true, keepLocks: false };
     function render() {
       const names = Object.keys(data.outfits).sort();
       const box = (k, label) => `<label><input type="checkbox" data-opt="${k}" ${opts[k] ? "checked" : ""}> ${label}</label>`;
+      const option = (value, label, current) => `<option value="${value}" ${value === current ? "selected" : ""}>${escapeHtml(label)}</option>`;
       el.innerHTML = `
+            <div class="ca-card">
+                <strong>Export Appearance</strong>
+                <div class="ca-muted">Copy target's appearance to clipboard</div>
+                <select class="ca-panel-input" id="ra-format">
+                    ${option("base64", "Base64 (Most mods)", format)}${option("utf16", "UTF-16 (Not safe)", format)}${option("btoa", "BTOA (UBC)", format)}
+                </select>
+                <select class="ca-panel-input" id="ra-target">
+                    ${people().map((c) => option(c.MemberNumber, `${CharacterNickname(c)} (${c.MemberNumber})`, targetId)).join("")}
+                </select>
+                <div class="ca-row"><button class="ca-btn primary" data-act="clip" type="button">Copy to clipboard</button></div>
+            </div>
             <div class="ca-card">
                 <div class="ca-row">${box("clothes", "Clothes")}${box("restraints", "Restraints & items")}${box("keepLocks", "Apply locks")}</div>
                 <textarea class="ca-panel-textarea" id="ra-code" rows="4" placeholder="Appearance code (works with BCX / wardrobe codes)">${escapeHtml(code)}</textarea>
@@ -805,6 +980,12 @@ ${summary}`);
                     <button class="ca-btn danger" data-act="delete" data-name="${escapeHtml(n)}" type="button">Delete</button>
                 </div>`).join("")}
             </div>`;
+      el.querySelector("#ra-format").onchange = (e) => {
+        format = e.target.value;
+      };
+      el.querySelector("#ra-target").onchange = (e) => {
+        targetId = Number(e.target.value);
+      };
       el.querySelector("#ra-code").oninput = (e) => {
         code = e.target.value;
       };
@@ -841,6 +1022,13 @@ ${summary}`);
           return;
         }
         armed = null;
+        if (action === "clip") {
+          const target_ = people().find((c) => c.MemberNumber === targetId) || Player;
+          code = exportCharacter(target_, format);
+          status = "Code is in the box below.";
+          await navigator.clipboard.writeText(code);
+          status = "Code was copied to your clipboard.";
+        }
         if (action === "export") {
           code = exportCode(opts);
           status = "Exported.";
@@ -869,6 +1057,87 @@ ${summary}`);
         logError("wardrobe", err, { action });
       }
       render();
+    }
+    render();
+  }
+
+  // src/ui/cheats.js
+  var TOGGLES = [
+    ["skillBoost", "Permanent skills boost"],
+    ["noArousalOverlay", "Disable arousal overlay"],
+    ["xray", "X-ray vision"],
+    ["showPasswords", "Show passwords of padlocks on me"]
+  ];
+  var MINIGAMES = ["Dexterity", "Flexibility", "LockPick", "Loosen", "Strength"];
+  var list = "reputation";
+  function mountCheats(el) {
+    let status = "";
+    function render() {
+      const box = (key, label) => `<label><input type="checkbox" data-cheat="${key}" ${config.cheats[key] ? "checked" : ""}> ${label}</label>`;
+      const rows = list === "reputation" ? Player.Reputation.map((r) => [r.Type, r.Value]) : Player.Skill.map((s) => [s.Type, s.Level]);
+      el.innerHTML = `
+            <div class="ca-card">
+                <label>Money <input class="ca-panel-input" id="ra-money" type="number" min="0" value="${Player.Money}"></label>
+                <div class="ca-row"><button class="ca-btn primary" id="ra-items" type="button">Get all items</button></div>
+                <div class="ca-muted">${escapeHtml(status)}</div>
+            </div>
+            <div class="ca-card">${TOGGLES.map(([k, l]) => `<div class="ca-row">${box(k, l)}</div>`).join("")}</div>
+            <div class="ca-card">
+                <div class="ca-muted">Skip minigames (items on me)</div>
+                ${MINIGAMES.map((m) => `<div class="ca-row">${box(`skip${m}`, m)}</div>`).join("")}
+            </div>
+            <div class="ca-card">
+                <select class="ca-panel-input" id="ra-list">
+                    <option value="reputation" ${list === "reputation" ? "selected" : ""}>Reputation</option>
+                    <option value="skills" ${list === "skills" ? "selected" : ""}>Skills</option>
+                </select>
+                <div class="ca-grid">${rows.map(([type, value]) => `<label>${escapeHtml(type)}
+                    <input class="ca-panel-input" type="number" data-stat="${escapeHtml(type)}" value="${value}"></label>`).join("")}</div>
+            </div>`;
+      const guard = (fn) => () => {
+        try {
+          fn();
+        } catch (err) {
+          logError("cheats", err);
+          status = err.message;
+          render();
+        }
+      };
+      el.querySelector("#ra-money").onchange = guard(() => {
+        const value = parseInt(el.querySelector("#ra-money").value, 10);
+        if (!(value >= 0)) return;
+        Player.Money = value;
+        ServerPlayerSync();
+      });
+      el.querySelector("#ra-items").onclick = guard(() => {
+        status = `Items added: ${getAllItems()}`;
+        render();
+      });
+      el.querySelector("#ra-list").onchange = (e) => {
+        list = e.target.value;
+        render();
+      };
+      el.querySelectorAll("[data-cheat]").forEach((c) => {
+        c.onchange = guard(() => {
+          config.cheats[c.dataset.cheat] = c.checked;
+          saveData();
+          if (c.dataset.cheat === "skillBoost") applySkillBoost();
+          if (c.dataset.cheat === "xray") refreshCanvases();
+        });
+      });
+      el.querySelectorAll("[data-stat]").forEach((input) => {
+        input.onchange = guard(() => {
+          const value = parseInt(input.value, 10);
+          if (Number.isNaN(value)) return;
+          if (list === "reputation") {
+            DialogSetReputation(input.dataset.stat, value);
+            ServerPlayerReputationSync();
+          } else {
+            Player.Skill.find((s) => s.Type === input.dataset.stat).Level = value;
+            ServerPlayerSkillSync();
+          }
+        });
+      });
     }
     render();
   }
@@ -907,7 +1176,7 @@ ${summary}`);
     document.head.appendChild(style);
     const root = document.createElement("div");
     root.id = "chaos-aura-overlay-root";
-    const tabs = [["restraints", "Restraints"], ["wardrobe", "Wardrobe"], ["aura", "Aura"], ["errors", "Errors"]];
+    const tabs = [["restraints", "Restraints"], ["wardrobe", "Wardrobe"], ["aura", "Aura"], ["cheats", "Cheats"], ["errors", "Errors"]];
     root.innerHTML = `
         <button id="chaos-aura-toggle" type="button">RiftAura</button>
         <div id="chaos-aura-panel">
@@ -969,10 +1238,13 @@ ${summary}`);
       auraTab.innerHTML = `
                 <div class="ca-card">
                     <div class="ca-row">
-                        <label><input type="checkbox" id="ca-enabled" ${config.enabled ? "checked" : ""}> Aura Enabled</label>
+                        <label><input type="checkbox" id="ca-enabled" ${config.enabled ? "checked" : ""}> Enabled</label>
                         <label><input type="checkbox" id="ca-retrib" ${config.retribution ? "checked" : ""}> Retribution</label>
-                        <label><input type="checkbox" id="ca-itemsonly" ${config.itemsOnly ? "checked" : ""}> Items Only</label>
-                        <label><input type="checkbox" id="ca-restraints" ${config.restraintsOnly ? "checked" : ""}> Restraints Only</label>
+                    </div>
+                    <strong>Triggers:</strong>
+                    ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"]].map(([k, l]) => `<div class="ca-row"><label><input type="checkbox" data-trigger="${k}" ${config.triggers[k] ? "checked" : ""}> ${l}</label></div>`).join("")}
+                    <div class="ca-row">
+                        <label><input type="checkbox" id="ca-restraints" ${config.restraintsOnly ? "checked" : ""}> Ignore item changes that are not restraints</label>
                     </div>
                     <div class="ca-row">
                         <button class="ca-btn" id="ca-snap" type="button">Snapshot Now</button>
@@ -994,14 +1266,17 @@ ${summary}`);
         config.retribution = e.target.checked;
         saveData();
       };
-      document.getElementById("ca-itemsonly").onchange = (e) => {
-        config.itemsOnly = e.target.checked;
-        saveData();
-      };
       document.getElementById("ca-restraints").onchange = (e) => {
         config.restraintsOnly = e.target.checked;
         saveData();
       };
+      auraTab.querySelectorAll("[data-trigger]").forEach((c) => {
+        c.onchange = () => {
+          config.triggers[c.dataset.trigger] = c.checked;
+          snapshotCurrent();
+          saveData();
+        };
+      });
       document.getElementById("ca-snap").onclick = () => {
         snapshotCurrent();
         sendLocal("[RiftAura] Snapshotted.");
@@ -1023,6 +1298,7 @@ ${summary}`);
       restraints: () => mountEditor($("ca-tab-restraints")),
       wardrobe: () => mountWardrobe($("ca-tab-wardrobe")),
       aura: renderAuraTab,
+      cheats: () => mountCheats($("ca-tab-cheats")),
       errors: renderErrorLogTab
     };
     function show(active) {
@@ -1065,7 +1341,7 @@ ${summary}`);
 
   // src/main.js
   function start() {
-    const mod = import_bondage_club_mod_sdk.default.registerMod({
+    const mod = import_bondage_club_mod_sdk2.default.registerMod({
       name: "RiftAura",
       fullName: "RiftAura",
       version: VERSION,
@@ -1095,6 +1371,8 @@ ${summary}`);
       handleAuraCommand(input.slice(5));
       ElementValue("InputChat", "");
     });
+    mod.hookFunction("ChatRoomMessage", 100, (args, next) => handleSpell(args[0]) ? void 0 : next(args));
+    loadCheats(mod);
     mountPanel();
     sendLocal(`[RiftAura] ${VERSION} loaded. Use /aura help.`);
   }
