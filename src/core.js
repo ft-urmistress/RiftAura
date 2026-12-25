@@ -1,5 +1,6 @@
-export const VERSION = "2.0.0";
-export const config = { enabled: true, retribution: true, itemsOnly: true, restraintsOnly: true, delayMs: 150, whiteList: [] };
+export const VERSION = "2.1.0";
+export const config = { enabled: true, retribution: true, restraintsOnly: true, delayMs: 150, whiteList: [],
+    triggers: { clothes: true, items: true, pose: true, magic: false }, cheats: {} };
 export const errorLogs = [];
 export const hooks = { onError: null };
 

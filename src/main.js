@@ -3,6 +3,8 @@ import { VERSION, logError, sendLocal } from "./core.js";
 import { snapshotCurrent, scheduleSelfRevert, isPending } from "./aura.js";
 import { loadData } from "./storage.js";
 import { handleAuraCommand } from "./commands.js";
+import { handleSpell } from "./magic.js";
+import { loadCheats } from "./cheats.js";
 import { mountPanel } from "./ui/panel.js";
 
 function start() {
@@ -38,6 +40,10 @@ function start() {
         handleAuraCommand(input.slice(5));
         ElementValue("InputChat", "");
     });
+
+    // Priority above LSCG so a blocked spell never reaches it
+    mod.hookFunction("ChatRoomMessage", 100, (args, next) => (handleSpell(args[0]) ? undefined : next(args)));
+    loadCheats(mod);
 
     mountPanel();
     sendLocal(`[RiftAura] ${VERSION} loaded. Use /aura help.`);

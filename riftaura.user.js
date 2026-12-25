@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         RiftAura
 // @namespace    https://github.com/ft-urmistress/RiftAura
-// @version      2.0.0
+// @version      2.1.0
 // @description  Loads the RiftAura Bondage Club addon
 // @match        https://*.bondageprojects.elementfx.com/R*/*
 // @match        https://*.bondage-europe.com/R*/*

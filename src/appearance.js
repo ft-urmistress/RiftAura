@@ -35,12 +35,44 @@ export function exportCode(scope) {
     return LZString.compressToBase64(JSON.stringify(bundle));
 }
 
+const FORMATS = {
+    base64: (s) => LZString.compressToBase64(s),
+    utf16: (s) => LZString.compressToUTF16(s),
+    btoa: (s) => btoa(encodeURI(s))
+};
+
+// Other players' lock passwords are never copied
+export function exportCharacter(target, format = "base64") {
+    if (target.MemberNumber !== Player.MemberNumber
+        && (target.HasOnBlacklist?.(Player) || target.HasOnGhostlist?.(Player))) {
+        throw new Error("You are blacklisted or ghosted by this player.");
+    }
+    let bundle = ServerAppearanceBundle(target.Appearance);
+    if (target.MemberNumber !== Player.MemberNumber) bundle = bundle.map(stripLock);
+    return FORMATS[format](JSON.stringify(bundle));
+}
+
+function decode(code) {
+    const raw = String(code ?? "");
+    if (!raw.trim()) throw new Error("Paste a code first.");
+    const attempts = [
+        () => raw.trim(),
+        () => LZString.decompressFromBase64(raw.trim()),
+        () => LZString.decompressFromUTF16(raw),
+        () => decodeURI(atob(raw.trim()))
+    ];
+    for (const attempt of attempts) {
+        try {
+            const value = JSON.parse(attempt());
+            if (Array.isArray(value)) return value;
+        } catch { /* try the next format */ }
+    }
+    throw new Error("Not a valid appearance code.");
+}
+
 export function parseCode(code) {
-    let text = String(code ?? "").trim();
-    if (!text) throw new Error("Paste a code first.");
-    if (text[0] !== "[") text = LZString.decompressFromBase64(text);
-    const bundle = text ? JSON.parse(text) : null;
-    if (!Array.isArray(bundle) || !bundle.every((i) => typeof i?.Group === "string" && typeof i?.Name === "string")) {
+    const bundle = decode(code);
+    if (!bundle.every((i) => typeof i?.Group === "string" && typeof i?.Name === "string")) {
         throw new Error("Not a valid appearance code.");
     }
     return bundle;

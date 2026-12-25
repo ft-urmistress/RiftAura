@@ -1,17 +1,33 @@
 import { logError, escapeHtml } from "../core.js";
-import { exportCode, applyCode } from "../appearance.js";
+import { exportCode, applyCode, exportCharacter } from "../appearance.js";
 import { data, saveData } from "../storage.js";
 
 export function mountWardrobe(el) {
     let status = "";
     let code = "";
     let name = "";
+    let format = "base64";
+    let targetId = Player.MemberNumber;
+
+    const people = () => (CurrentScreen === "ChatRoom" ? ChatRoomCharacter : [Player]);
     const opts = { clothes: true, restraints: true, keepLocks: false };
 
     function render() {
         const names = Object.keys(data.outfits).sort();
         const box = (k, label) => `<label><input type="checkbox" data-opt="${k}" ${opts[k] ? "checked" : ""}> ${label}</label>`;
+        const option = (value, label, current) => `<option value="${value}" ${value === current ? "selected" : ""}>${escapeHtml(label)}</option>`;
         el.innerHTML = `
+            <div class="ca-card">
+                <strong>Export Appearance</strong>
+                <div class="ca-muted">Copy target's appearance to clipboard</div>
+                <select class="ca-panel-input" id="ra-format">
+                    ${option("base64", "Base64 (Most mods)", format)}${option("utf16", "UTF-16 (Not safe)", format)}${option("btoa", "BTOA (UBC)", format)}
+                </select>
+                <select class="ca-panel-input" id="ra-target">
+                    ${people().map((c) => option(c.MemberNumber, `${CharacterNickname(c)} (${c.MemberNumber})`, targetId)).join("")}
+                </select>
+                <div class="ca-row"><button class="ca-btn primary" data-act="clip" type="button">Copy to clipboard</button></div>
+            </div>
             <div class="ca-card">
                 <div class="ca-row">${box("clothes", "Clothes")}${box("restraints", "Restraints & items")}${box("keepLocks", "Apply locks")}</div>
                 <textarea class="ca-panel-textarea" id="ra-code" rows="4" placeholder="Appearance code (works with BCX / wardrobe codes)">${escapeHtml(code)}</textarea>
@@ -36,6 +52,8 @@ export function mountWardrobe(el) {
                 </div>`).join("")}
             </div>`;
 
+        el.querySelector("#ra-format").onchange = (e) => { format = e.target.value; };
+        el.querySelector("#ra-target").onchange = (e) => { targetId = Number(e.target.value); };
         el.querySelector("#ra-code").oninput = (e) => { code = e.target.value; };
         el.querySelector("#ra-name").oninput = (e) => { name = e.target.value; };
         el.querySelectorAll("[data-opt]").forEach((c) => { c.onchange = () => { opts[c.dataset.opt] = c.checked; }; });
@@ -67,6 +85,13 @@ export function mountWardrobe(el) {
             }
             armed = null;
 
+            if (action === "clip") {
+                const target_ = people().find((c) => c.MemberNumber === targetId) || Player;
+                code = exportCharacter(target_, format);
+                status = "Code is in the box below.";
+                await navigator.clipboard.writeText(code);
+                status = "Code was copied to your clipboard.";
+            }
             if (action === "export") { code = exportCode(opts); status = "Exported."; }
             if (action === "copy") { await navigator.clipboard.writeText(code); status = "Copied."; }
             if (action === "import" || action === "wear") {
