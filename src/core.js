@@ -1,4 +1,4 @@
-export const VERSION = "2.1.1";
+export const VERSION = "2.2.1";
 export const config = { enabled: true, retribution: true, restraintsOnly: true, delayMs: 150, whiteList: [],
     triggers: { clothes: true, items: true, pose: true, magic: false }, cheats: {} };
 export const errorLogs = [];

@@ -1,4 +1,5 @@
 import { resolveRawGroup, pauseAuraGuard, snapshotCurrent } from "./aura.js";
+import { record } from "./history.js";
 
 const LOCK_KEYS = ["LockedBy", "LockMemberNumber", "LockMemberName", "CombinationNumber", "Password", "Hint",
     "LockSet", "RemoveItem", "RemoveTimer", "ShowTimer", "EnableRandomInput", "MemberNumberList", "MemberNumberListKeys"];
@@ -13,6 +14,7 @@ function commit() {
     ServerPlayerAppearanceSync();
     if (CurrentScreen === "ChatRoom") ChatRoomCharacterUpdate(Player);
     snapshotCurrent();
+    record(Player, Player.MemberNumber);
 }
 
 export function removeItems(groups, includeLocked = false) {

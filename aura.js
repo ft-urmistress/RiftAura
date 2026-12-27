@@ -192,7 +192,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.1.1";
+  var VERSION = "2.2.1";
   var config = {
     enabled: true,
     retribution: true,
@@ -599,6 +599,81 @@ ${summary}`);
     }, 1e5);
   }
 
+  // src/history.js
+  var LIMIT = 50;
+  var history = /* @__PURE__ */ new Map();
+  var listeners = { onChange: null };
+  var label = (i) => AssetGet(Player.AssetFamily, i.Group, i.Name)?.Description || i.Name;
+  function diff(before, after) {
+    const old = new Map(before.map((i) => [i.Group, i]));
+    const now = new Map(after.map((i) => [i.Group, i]));
+    const lines = [];
+    for (const [group, item] of now) {
+      const prev = old.get(group);
+      if (!prev) lines.push(`+ ${label(item)}`);
+      else if (prev.Name !== item.Name) lines.push(`${label(prev)} → ${label(item)}`);
+      else if (JSON.stringify(prev) !== JSON.stringify(item)) lines.push(`~ ${label(item)}`);
+    }
+    for (const [group, item] of old) if (!now.has(group)) lines.push(`- ${label(item)}`);
+    return lines;
+  }
+  function record(target, sourceNumber = null) {
+    try {
+      if (!target?.MemberNumber || !target.Appearance) return;
+      const list2 = history.get(target.MemberNumber) ?? [];
+      const bundle = structuredClone(ServerAppearanceBundle(target.Appearance));
+      const changes = list2.length ? diff(list2[0].bundle, bundle) : [];
+      if (list2.length && !changes.length) return;
+      const source = ChatRoomCharacter.find((c) => c.MemberNumber === sourceNumber) ?? (sourceNumber === Player.MemberNumber ? Player : null);
+      list2.unshift({
+        time: Date.now(),
+        by: source ? `${CharacterNickname(source)} (${source.MemberNumber})` : "Unknown",
+        initial: !list2.length,
+        changes,
+        bundle
+      });
+      if (list2.length > LIMIT) list2.length = LIMIT;
+      history.set(target.MemberNumber, list2);
+      listeners.onChange?.();
+    } catch (err) {
+      logError("history", err);
+    }
+  }
+  function revertTo(target, entry) {
+    const self = target.MemberNumber === Player.MemberNumber;
+    if (!self && (CurrentScreen !== "ChatRoom" || !ChatRoomCharacter.includes(target) || !ServerChatRoomGetAllowItem(Player, target))) {
+      throw new Error("You don't have permission to change this player, or they left.");
+    }
+    if (self) pauseAuraGuard(1500);
+    ServerAppearanceLoadFromBundle(target, target.AssetFamily, structuredClone(entry.bundle), Player.MemberNumber);
+    CharacterRefresh(target, false);
+    if (self) ServerPlayerAppearanceSync();
+    if (CurrentScreen === "ChatRoom") ChatRoomCharacterUpdate(target);
+    if (self) snapshotCurrent();
+    record(target, Player.MemberNumber);
+  }
+  function loadHistory(mod) {
+    const find = (number) => number === Player.MemberNumber ? Player : ChatRoomCharacter.find((c) => c.MemberNumber === number);
+    const after = (name, fn) => {
+      try {
+        mod.hookFunction(name, 0, (args, next) => {
+          const ret = next(args);
+          Promise.resolve(ret).then(() => fn(args[0])).catch((err) => logError(`history:${name}`, err));
+          return ret;
+        });
+      } catch (err) {
+        logError(`hook:${name}`, err);
+      }
+    };
+    after("ChatRoomCharacterItemUpdate", (target) => record(target, Player.MemberNumber));
+    after("ChatRoomSyncItem", (d) => record(find(d?.Item?.Target), d?.Source));
+    after("ChatRoomSyncSingle", (d) => record(find(d?.Character?.MemberNumber), d?.SourceMemberNumber));
+    after("ChatRoomSync", () => ChatRoomCharacter.forEach((c) => record(c)));
+    after("ChatRoomSyncMemberJoin", (d) => record(find(d?.SourceMemberNumber)));
+    record(Player);
+    if (CurrentScreen === "ChatRoom") ChatRoomCharacter.forEach((c) => record(c));
+  }
+
   // src/options.js
   function getArchetypeData(asset) {
     const key = `${asset.Group?.Name}${asset.Name}`;
@@ -687,6 +762,7 @@ ${summary}`);
     ServerPlayerAppearanceSync();
     if (CurrentScreen === "ChatRoom") ChatRoomCharacterUpdate(Player);
     snapshotCurrent();
+    record(Player, Player.MemberNumber);
   }
   function removeItems(groups, includeLocked = false) {
     const targets = Player.Appearance.filter((i) => isItemGroup(i) && groups.includes(resolveRawGroup(i)) && (includeLocked || !isLocked(i))).map(resolveRawGroup);
@@ -889,8 +965,8 @@ ${summary}`);
         try {
           backup();
           pauseAuraGuard(1200);
-          const record = { ...item.Property?.TypeRecord || {}, [el.dataset.key]: Number(el.value) };
-          ExtendedItemSetOptionByRecord(Player, item, record, { push: false, refresh: true, C_Source: Player });
+          const record2 = { ...item.Property?.TypeRecord || {}, [el.dataset.key]: Number(el.value) };
+          ExtendedItemSetOptionByRecord(Player, item, record2, { push: false, refresh: true, C_Source: Player });
           syncEquippedItem(entry);
           renderRestraintsTab();
         } catch (err) {
@@ -937,14 +1013,15 @@ ${summary}`);
     let status = "";
     let code = "";
     let name = "";
+    let saveCode = "";
     let format = "base64";
-    let targetId = Player.MemberNumber;
+    let targetId2 = Player.MemberNumber;
     const people = () => CurrentScreen === "ChatRoom" ? ChatRoomCharacter : [Player];
     const opts = { clothes: true, restraints: true, keepLocks: false };
     function render() {
       const names = Object.keys(data.outfits).sort();
-      const box = (k, label) => `<label><input type="checkbox" data-opt="${k}" ${opts[k] ? "checked" : ""}> ${label}</label>`;
-      const option = (value, label, current) => `<option value="${value}" ${value === current ? "selected" : ""}>${escapeHtml(label)}</option>`;
+      const box = (k, label2) => `<label><input type="checkbox" data-opt="${k}" ${opts[k] ? "checked" : ""}> ${label2}</label>`;
+      const option = (value, label2, current) => `<option value="${value}" ${value === current ? "selected" : ""}>${escapeHtml(label2)}</option>`;
       el.innerHTML = `
             <div class="ca-card">
                 <strong>Export Appearance</strong>
@@ -953,7 +1030,7 @@ ${summary}`);
                     ${option("base64", "Base64 (Most mods)", format)}${option("utf16", "UTF-16 (Not safe)", format)}${option("btoa", "BTOA (UBC)", format)}
                 </select>
                 <select class="ca-panel-input" id="ra-target">
-                    ${people().map((c) => option(c.MemberNumber, `${CharacterNickname(c)} (${c.MemberNumber})`, targetId)).join("")}
+                    ${people().map((c) => option(c.MemberNumber, `${CharacterNickname(c)} (${c.MemberNumber})`, targetId2)).join("")}
                 </select>
                 <div class="ca-row"><button class="ca-btn primary" data-act="clip" type="button">Copy to clipboard</button></div>
             </div>
@@ -970,7 +1047,11 @@ ${summary}`);
             <div class="ca-card">
                 <div class="ca-row">
                     <input class="ca-panel-input" id="ra-name" maxlength="40" style="width:200px" placeholder="Outfit name" value="${escapeHtml(name)}">
-                    <button class="ca-btn" data-act="save" type="button">Save code to account</button>
+                    </div>
+                <textarea class="ca-panel-textarea" id="ra-save-code" rows="3" placeholder="Paste an outfit code to save">${escapeHtml(saveCode)}</textarea>
+                <div class="ca-row">
+                    <button class="ca-btn primary" data-act="save" type="button">Save code</button>
+                    <button class="ca-btn" data-act="save-worn" type="button">Save what I'm wearing</button>
                 </div>
                 <div class="ca-muted">Saved outfits (${names.length}). "Wear" uses the checkboxes.</div>
                 ${names.map((n) => `<div class="ca-row">
@@ -984,7 +1065,10 @@ ${summary}`);
         format = e.target.value;
       };
       el.querySelector("#ra-target").onchange = (e) => {
-        targetId = Number(e.target.value);
+        targetId2 = Number(e.target.value);
+      };
+      el.querySelector("#ra-save-code").oninput = (e) => {
+        saveCode = e.target.value;
       };
       el.querySelector("#ra-code").oninput = (e) => {
         code = e.target.value;
@@ -1015,15 +1099,15 @@ ${summary}`);
     async function act(btn) {
       const { act: action, name: target } = btn.dataset;
       try {
-        const confirmKey = action === "delete" ? `delete:${target}` : action === "save" && Object.hasOwn(data.outfits, name.trim()) ? `save:${name.trim()}` : null;
+        const confirmKey = action === "delete" ? `delete:${target}` : action.startsWith("save") && Object.hasOwn(data.outfits, name.trim()) ? `${action}:${name.trim()}` : null;
         if (confirmKey && armed !== confirmKey) {
           armed = confirmKey;
-          btn.textContent = action === "save" ? "Click again to overwrite" : "Click again";
+          btn.textContent = action.startsWith("save") ? "Click again to overwrite" : "Click again";
           return;
         }
         armed = null;
         if (action === "clip") {
-          const target_ = people().find((c) => c.MemberNumber === targetId) || Player;
+          const target_ = people().find((c) => c.MemberNumber === targetId2) || Player;
           code = exportCharacter(target_, format);
           status = "Code is in the box below.";
           await navigator.clipboard.writeText(code);
@@ -1046,10 +1130,10 @@ ${summary}`);
           name = target;
           status = "Code loaded.";
         }
-        if (action === "save") {
+        if (action === "save" || action === "save-worn") {
           const key = name.trim();
           if (!key || key === "__proto__") throw new Error("Enter another outfit name.");
-          const packed = LZString.compressToBase64(JSON.stringify(parseCode(code)));
+          const packed = action === "save-worn" ? exportCode(opts) : LZString.compressToBase64(JSON.stringify(parseCode(saveCode)));
           status = store(key, packed) ? `Saved "${key}".` : "Not saved: account storage limit or unreadable old data.";
         }
         if (action === "delete") status = store(target, void 0) ? `Deleted "${target}".` : "Could not delete.";
@@ -1074,7 +1158,7 @@ ${summary}`);
   function mountCheats(el) {
     let status = "";
     function render() {
-      const box = (key, label) => `<label><input type="checkbox" data-cheat="${key}" ${config.cheats[key] ? "checked" : ""}> ${label}</label>`;
+      const box = (key, label2) => `<label><input type="checkbox" data-cheat="${key}" ${config.cheats[key] ? "checked" : ""}> ${label2}</label>`;
       const rows = list === "reputation" ? Player.Reputation.map((r) => [r.Type, r.Value]) : Player.Skill.map((s) => [s.Type, s.Level]);
       el.innerHTML = `
             <div class="ca-card">
@@ -1143,6 +1227,69 @@ ${summary}`);
     render();
   }
 
+  // src/ui/history.js
+  var targetId = null;
+  function mountHistory(el) {
+    let status = "";
+    function render() {
+      const people = CurrentScreen === "ChatRoom" ? ChatRoomCharacter : [Player];
+      const target = people.find((c) => c.MemberNumber === targetId) ?? Player;
+      targetId = target.MemberNumber;
+      const list2 = history.get(targetId) ?? [];
+      el.innerHTML = `
+            <div class="ca-card">
+                <select class="ca-panel-input" id="ra-who">${people.map((c) => `<option value="${c.MemberNumber}" ${c.MemberNumber === targetId ? "selected" : ""}>${escapeHtml(CharacterNickname(c))} (${c.MemberNumber})</option>`).join("")}</select>
+                <div class="ca-muted">${escapeHtml(status)}</div>
+            </div>
+            ${list2.map((e, i) => `<div class="ca-card">
+                <div class="ca-muted">${new Date(e.time).toLocaleTimeString()} · ${e.initial ? "First seen" : escapeHtml(e.by)}</div>
+                ${e.changes.map((c) => `<div>${escapeHtml(c)}</div>`).join("")}
+                <div class="ca-row">
+                    <button class="ca-btn" data-copy="${i}" type="button">Copy code</button>
+                    ${i ? `<button class="ca-btn primary" data-revert="${i}" type="button">Revert to this</button>` : ""}
+                </div>
+            </div>`).join("")}`;
+      el.querySelector("#ra-who").onchange = (ev) => {
+        targetId = Number(ev.target.value);
+        status = "";
+        render();
+      };
+      const run = async (fn) => {
+        try {
+          await fn();
+        } catch (err) {
+          status = err.message;
+          logError("historyTab", err);
+        }
+        render();
+      };
+      el.querySelectorAll("[data-copy]").forEach((b) => {
+        b.onclick = () => run(async () => {
+          let bundle = list2[Number(b.dataset.copy)].bundle;
+          if (targetId !== Player.MemberNumber) {
+            bundle = structuredClone(bundle);
+            bundle.forEach((item) => {
+              delete item.Property?.Password;
+              delete item.Property?.CombinationNumber;
+            });
+          }
+          await navigator.clipboard.writeText(LZString.compressToBase64(JSON.stringify(bundle)));
+          status = "Copied.";
+        });
+      });
+      el.querySelectorAll("[data-revert]").forEach((b) => {
+        b.onclick = () => run(() => {
+          revertTo(target, list2[Number(b.dataset.revert)]);
+          status = "Reverted.";
+        });
+      });
+    }
+    listeners.onChange = () => {
+      if (el.offsetParent !== null) render();
+    };
+    render();
+  }
+
   // src/ui/panel.js
   function mountPanel() {
     const style = document.createElement("style");
@@ -1177,12 +1324,12 @@ ${summary}`);
     document.head.appendChild(style);
     const root = document.createElement("div");
     root.id = "chaos-aura-overlay-root";
-    const tabs = [["restraints", "Restraints"], ["wardrobe", "Wardrobe"], ["aura", "Aura"], ["cheats", "Cheats"], ["errors", "Errors"]];
+    const tabs = [["restraints", "Restraints"], ["wardrobe", "Wardrobe"], ["aura", "Aura"], ["cheats", "Cheats"], ["history", "History"], ["errors", "Errors"]];
     root.innerHTML = `
         <button id="chaos-aura-toggle" type="button">RiftAura</button>
         <div id="chaos-aura-panel">
             <h3 id="ca-drag-handle"><span>RiftAura</span><button id="ca-close" class="ca-btn" type="button">X</button></h3>
-            <div class="ca-tabs">${tabs.map(([id, label]) => `<button class="ca-tab" data-tab="${id}" id="ca-tab-${id}-btn" type="button">${label}</button>`).join("")}</div>
+            <div class="ca-tabs">${tabs.map(([id, label2]) => `<button class="ca-tab" data-tab="${id}" id="ca-tab-${id}-btn" type="button">${label2}</button>`).join("")}</div>
             ${tabs.map(([id]) => `<div id="ca-tab-${id}"></div>`).join("")}
         </div>`;
     document.body.appendChild(root);
@@ -1300,6 +1447,7 @@ ${summary}`);
       wardrobe: () => mountWardrobe($("ca-tab-wardrobe")),
       aura: renderAuraTab,
       cheats: () => mountCheats($("ca-tab-cheats")),
+      history: () => mountHistory($("ca-tab-history")),
       errors: renderErrorLogTab
     };
     function show(active) {
@@ -1374,6 +1522,7 @@ ${summary}`);
     });
     mod.hookFunction("ChatRoomMessage", 100, (args, next) => handleSpell(args[0]) ? void 0 : next(args));
     loadCheats(mod);
+    loadHistory(mod);
     mountPanel();
     sendLocal(`[RiftAura] ${VERSION} loaded. Use /aura help.`);
   }

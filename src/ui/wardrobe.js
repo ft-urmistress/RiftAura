@@ -6,6 +6,7 @@ export function mountWardrobe(el) {
     let status = "";
     let code = "";
     let name = "";
+    let saveCode = "";
     let format = "base64";
     let targetId = Player.MemberNumber;
 
@@ -41,7 +42,11 @@ export function mountWardrobe(el) {
             <div class="ca-card">
                 <div class="ca-row">
                     <input class="ca-panel-input" id="ra-name" maxlength="40" style="width:200px" placeholder="Outfit name" value="${escapeHtml(name)}">
-                    <button class="ca-btn" data-act="save" type="button">Save code to account</button>
+                    </div>
+                <textarea class="ca-panel-textarea" id="ra-save-code" rows="3" placeholder="Paste an outfit code to save">${escapeHtml(saveCode)}</textarea>
+                <div class="ca-row">
+                    <button class="ca-btn primary" data-act="save" type="button">Save code</button>
+                    <button class="ca-btn" data-act="save-worn" type="button">Save what I'm wearing</button>
                 </div>
                 <div class="ca-muted">Saved outfits (${names.length}). "Wear" uses the checkboxes.</div>
                 ${names.map((n) => `<div class="ca-row">
@@ -54,6 +59,7 @@ export function mountWardrobe(el) {
 
         el.querySelector("#ra-format").onchange = (e) => { format = e.target.value; };
         el.querySelector("#ra-target").onchange = (e) => { targetId = Number(e.target.value); };
+        el.querySelector("#ra-save-code").oninput = (e) => { saveCode = e.target.value; };
         el.querySelector("#ra-code").oninput = (e) => { code = e.target.value; };
         el.querySelector("#ra-name").oninput = (e) => { name = e.target.value; };
         el.querySelectorAll("[data-opt]").forEach((c) => { c.onchange = () => { opts[c.dataset.opt] = c.checked; }; });
@@ -77,10 +83,10 @@ export function mountWardrobe(el) {
         const { act: action, name: target } = btn.dataset;
         try {
             const confirmKey = action === "delete" ? `delete:${target}`
-                : action === "save" && Object.hasOwn(data.outfits, name.trim()) ? `save:${name.trim()}` : null;
+                : action.startsWith("save") && Object.hasOwn(data.outfits, name.trim()) ? `${action}:${name.trim()}` : null;
             if (confirmKey && armed !== confirmKey) {
                 armed = confirmKey;
-                btn.textContent = action === "save" ? "Click again to overwrite" : "Click again";
+                btn.textContent = action.startsWith("save") ? "Click again to overwrite" : "Click again";
                 return;
             }
             armed = null;
@@ -99,11 +105,12 @@ export function mountWardrobe(el) {
                 status = `Applied ${r.added} item(s)` + (r.skipped ? `, skipped ${r.skipped} behind locks or duplicates.` : ".");
             }
             if (action === "load") { code = data.outfits[target]; name = target; status = "Code loaded."; }
-            if (action === "save") {
+            if (action === "save" || action === "save-worn") {
                 const key = name.trim();
                 if (!key || key === "__proto__") throw new Error("Enter another outfit name.");
-                // Saves the code in the box, converted to one format
-                const packed = LZString.compressToBase64(JSON.stringify(parseCode(code)));
+                // Pasted codes of any format are stored as Base64
+                const packed = action === "save-worn" ? exportCode(opts)
+                    : LZString.compressToBase64(JSON.stringify(parseCode(saveCode)));
                 status = store(key, packed) ? `Saved "${key}".` : "Not saved: account storage limit or unreadable old data.";
             }
             if (action === "delete") status = store(target, undefined) ? `Deleted "${target}".` : "Could not delete.";

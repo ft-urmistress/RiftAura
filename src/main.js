@@ -5,6 +5,7 @@ import { loadData } from "./storage.js";
 import { handleAuraCommand } from "./commands.js";
 import { handleSpell } from "./magic.js";
 import { loadCheats } from "./cheats.js";
+import { loadHistory } from "./history.js";
 import { mountPanel } from "./ui/panel.js";
 
 function start() {
@@ -44,6 +45,7 @@ function start() {
     // Priority above LSCG so a blocked spell never reaches it
     mod.hookFunction("ChatRoomMessage", 100, (args, next) => (handleSpell(args[0]) ? undefined : next(args)));
     loadCheats(mod);
+    loadHistory(mod);
 
     mountPanel();
     sendLocal(`[RiftAura] ${VERSION} loaded. Use /aura help.`);
