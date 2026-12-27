@@ -27,7 +27,7 @@ export function mountCheats(el) {
             </div>
             <div class="ca-card">${TOGGLES.map(([k, l]) => `<div class="ca-row">${box(k, l)}</div>`).join("")}</div>
             <div class="ca-card">
-                <div class="ca-muted">Skip minigames (items on me)</div>
+                <div class="ca-muted">Skip minigames</div>
                 ${MINIGAMES.map((m) => `<div class="ca-row">${box(`skip${m}`, m)}</div>`).join("")}
             </div>
             <div class="ca-card">

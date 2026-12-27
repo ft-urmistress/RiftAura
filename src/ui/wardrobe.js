@@ -1,5 +1,5 @@
 import { logError, escapeHtml } from "../core.js";
-import { exportCode, applyCode, exportCharacter } from "../appearance.js";
+import { exportCode, applyCode, parseCode, exportCharacter } from "../appearance.js";
 import { data, saveData } from "../storage.js";
 
 export function mountWardrobe(el) {
@@ -41,7 +41,7 @@ export function mountWardrobe(el) {
             <div class="ca-card">
                 <div class="ca-row">
                     <input class="ca-panel-input" id="ra-name" maxlength="40" style="width:200px" placeholder="Outfit name" value="${escapeHtml(name)}">
-                    <button class="ca-btn" data-act="save" type="button">Save to account</button>
+                    <button class="ca-btn" data-act="save" type="button">Save code to account</button>
                 </div>
                 <div class="ca-muted">Saved outfits (${names.length}). "Wear" uses the checkboxes.</div>
                 ${names.map((n) => `<div class="ca-row">
@@ -102,7 +102,9 @@ export function mountWardrobe(el) {
             if (action === "save") {
                 const key = name.trim();
                 if (!key || key === "__proto__") throw new Error("Enter another outfit name.");
-                status = store(key, exportCode(opts)) ? `Saved "${key}".` : "Not saved: account storage limit or unreadable old data.";
+                // Saves the code in the box, converted to one format
+                const packed = LZString.compressToBase64(JSON.stringify(parseCode(code)));
+                status = store(key, packed) ? `Saved "${key}".` : "Not saved: account storage limit or unreadable old data.";
             }
             if (action === "delete") status = store(target, undefined) ? `Deleted "${target}".` : "Could not delete.";
         } catch (err) {

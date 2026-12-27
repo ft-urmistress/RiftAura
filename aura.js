@@ -192,7 +192,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.1.0";
+  var VERSION = "2.1.1";
   var config = {
     enabled: true,
     retribution: true,
@@ -561,7 +561,7 @@ ${summary}`);
     hook("StruggleMinigameStart", (args, next) => {
       const ret = next(args);
       const [C, game] = args;
-      if (C?.MemberNumber === Player.MemberNumber && on(`skip${game}`)) {
+      if (C && on(`skip${game}`) && (C.MemberNumber === Player.MemberNumber || ServerChatRoomGetAllowItem(Player, C))) {
         if (game === "LockPick") StruggleLockPickSuccessTime = Date.now();
         else StruggleProgress = 100;
       }
@@ -970,7 +970,7 @@ ${summary}`);
             <div class="ca-card">
                 <div class="ca-row">
                     <input class="ca-panel-input" id="ra-name" maxlength="40" style="width:200px" placeholder="Outfit name" value="${escapeHtml(name)}">
-                    <button class="ca-btn" data-act="save" type="button">Save to account</button>
+                    <button class="ca-btn" data-act="save" type="button">Save code to account</button>
                 </div>
                 <div class="ca-muted">Saved outfits (${names.length}). "Wear" uses the checkboxes.</div>
                 ${names.map((n) => `<div class="ca-row">
@@ -1049,7 +1049,8 @@ ${summary}`);
         if (action === "save") {
           const key = name.trim();
           if (!key || key === "__proto__") throw new Error("Enter another outfit name.");
-          status = store(key, exportCode(opts)) ? `Saved "${key}".` : "Not saved: account storage limit or unreadable old data.";
+          const packed = LZString.compressToBase64(JSON.stringify(parseCode(code)));
+          status = store(key, packed) ? `Saved "${key}".` : "Not saved: account storage limit or unreadable old data.";
         }
         if (action === "delete") status = store(target, void 0) ? `Deleted "${target}".` : "Could not delete.";
       } catch (err) {
@@ -1083,7 +1084,7 @@ ${summary}`);
             </div>
             <div class="ca-card">${TOGGLES.map(([k, l]) => `<div class="ca-row">${box(k, l)}</div>`).join("")}</div>
             <div class="ca-card">
-                <div class="ca-muted">Skip minigames (items on me)</div>
+                <div class="ca-muted">Skip minigames</div>
                 ${MINIGAMES.map((m) => `<div class="ca-row">${box(`skip${m}`, m)}</div>`).join("")}
             </div>
             <div class="ca-card">
