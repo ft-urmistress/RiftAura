@@ -40,11 +40,11 @@ export function loadCheats(mod) {
 
     hook("ChatRoomDrawArousalOverlay", (args, next) => (on("noArousalOverlay") ? false : next(args)));
 
-    // Minigame skips apply only to items on yourself
+    // Minigame skips work on anyone the game already lets you use items on
     hook("StruggleMinigameStart", (args, next) => {
         const ret = next(args);
         const [C, game] = args;
-        if (C?.MemberNumber === Player.MemberNumber && on(`skip${game}`)) {
+        if (C && on(`skip${game}`) && (C.MemberNumber === Player.MemberNumber || ServerChatRoomGetAllowItem(Player, C))) {
             if (game === "LockPick") StruggleLockPickSuccessTime = Date.now();
             else StruggleProgress = 100;
         }
