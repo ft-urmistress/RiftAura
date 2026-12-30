@@ -5,6 +5,7 @@ import { mountEditor } from "./editor.js";
 import { mountWardrobe } from "./wardrobe.js";
 import { mountCheats } from "./cheats.js";
 import { mountHistory } from "./history.js";
+import { mountRoom } from "./room.js";
 
 export function mountPanel() {
     const style = document.createElement("style");
@@ -40,7 +41,7 @@ export function mountPanel() {
 
     const root = document.createElement("div");
     root.id = "chaos-aura-overlay-root";
-    const tabs = [["restraints", "Restraints"], ["wardrobe", "Wardrobe"], ["aura", "Aura"], ["cheats", "Cheats"], ["history", "History"], ["errors", "Errors"]];
+    const tabs = [["restraints", "Restraints"], ["wardrobe", "Wardrobe"], ["aura", "Aura"], ["cheats", "Cheats"], ["history", "History"], ["room", "Room"], ["errors", "Errors"]];
     root.innerHTML = `
         <button id="chaos-aura-toggle" type="button">RiftAura</button>
         <div id="chaos-aura-panel">
@@ -114,7 +115,7 @@ export function mountPanel() {
                         <label><input type="checkbox" id="ca-retrib" ${config.retribution ? "checked" : ""}> Retribution</label>
                     </div>
                     <strong>Triggers:</strong>
-                    ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"]].map(([k, l]) =>
+                    ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"], ["scripts", "Scripts from others"]].map(([k, l]) =>
                         `<div class="ca-row"><label><input type="checkbox" data-trigger="${k}" ${config.triggers[k] ? "checked" : ""}> ${l}</label></div>`).join("")}
                     <div class="ca-row">
                         <label><input type="checkbox" id="ca-restraints" ${config.restraintsOnly ? "checked" : ""}> Ignore item changes that are not restraints</label>
@@ -157,6 +158,7 @@ export function mountPanel() {
         aura: renderAuraTab,
         cheats: () => mountCheats($("ca-tab-cheats")),
         history: () => mountHistory($("ca-tab-history")),
+        room: () => mountRoom($("ca-tab-room")),
         errors: renderErrorLogTab
     };
     function show(active) {

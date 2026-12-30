@@ -192,14 +192,14 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.2.1";
+  var VERSION = "2.4.0";
   var config = {
     enabled: true,
     retribution: true,
     restraintsOnly: true,
     delayMs: 150,
     whiteList: [],
-    triggers: { clothes: true, items: true, pose: true, magic: false },
+    triggers: { clothes: true, items: true, pose: true, magic: false, scripts: false },
     cheats: {}
   };
   var errorLogs = [];
@@ -284,6 +284,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
       const a = find(before, group);
       const b = find(after, group);
       if (JSON.stringify(a) === JSON.stringify(b)) return false;
+      if (group === "ItemScript") return config.triggers.scripts;
       if (group.startsWith("Item")) {
         return config.triggers.items && (!config.restraintsOnly || [a, b].some((i) => i && isRestraintBundle(i)));
       }
@@ -299,7 +300,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
     CharacterRefresh(Player, false);
     ChatRoomCharacterUpdate(Player);
   }
-  function applySelfRevertAndRetribution(attackerMemberNumber) {
+  function applySelfRevertAndRetribution(attackerMemberNumber, retaliate) {
     try {
       if (Date.now() < suppressAuraUntil) {
         snapshotCurrent();
@@ -322,7 +323,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
         return;
       }
       const beforeSet = new Set(lastAppearance.map((i) => JSON.stringify(i)));
-      const addedItems = currentAppearance.filter((i) => changedGroups.includes(i.Group) && i.Group.startsWith("Item") && !beforeSet.has(JSON.stringify(i)));
+      const addedItems = currentAppearance.filter((i) => changedGroups.includes(i.Group) && i.Group.startsWith("Item") && i.Group !== "ItemScript" && !beforeSet.has(JSON.stringify(i)));
       if (changedGroups.length) restoreGroups(changedGroups);
       if (poseChanged && typeof ServerSend === "function") {
         Player.ActivePose = [...lastPose];
@@ -336,7 +337,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
       const playerName = getNicknameSafe(Player);
       sendRoomAction(`${attackerName} tried to touch ${playerName}, but ${playerName} was protected by the power of void`);
       const retriableItems = addedItems.filter((item) => resolveRawGroup(item) !== "ItemHandheld");
-      const canRetribute = config.retribution && attacker && attacker.MemberNumber !== Player.MemberNumber && retriableItems.length > 0 && (typeof ServerChatRoomGetAllowItem !== "function" || ServerChatRoomGetAllowItem(Player, attacker));
+      const canRetribute = retaliate && config.retribution && attacker && attacker.MemberNumber !== Player.MemberNumber && retriableItems.length > 0 && (typeof ServerChatRoomGetAllowItem !== "function" || ServerChatRoomGetAllowItem(Player, attacker));
       if (canRetribute && typeof ServerAppearanceBundle === "function") {
         sendRoomAction(`Retribution: Used restraints are returned to ${attackerName}`);
         ServerSend("ChatRoomCharacterUpdate", {
@@ -350,7 +351,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
       logError("applySelfRevertAndRetribution", err, { attackerMemberNumber });
     }
   }
-  function scheduleSelfRevert(attackerMemberNumber) {
+  function scheduleSelfRevert(attackerMemberNumber, retaliate = true) {
     if (Date.now() < suppressAuraUntil) {
       snapshotCurrent();
       return;
@@ -364,7 +365,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
     }
     pendingTimer = setTimeout(() => {
       pendingTimer = null;
-      applySelfRevertAndRetribution(attackerMemberNumber);
+      applySelfRevertAndRetribution(attackerMemberNumber, retaliate);
     }, Math.max(0, Number(config.delayMs) || 0));
   }
 
@@ -1290,6 +1291,50 @@ ${summary}`);
     render();
   }
 
+  // src/ui/room.js
+  function mountRoom(el) {
+    let status = "";
+    function render() {
+      const inRoom = CurrentScreen === "ChatRoom";
+      const people = inRoom ? ChatRoomCharacter : [Player];
+      const names = (items) => items.map((i) => escapeHtml(i.Asset.Description || i.Asset.Name) + (isLocked(i) ? " (locked)" : "")).join(", ") || "none";
+      el.innerHTML = `
+            <div class="ca-card">
+                <div class="ca-row">
+                    <button class="ca-btn primary" id="ra-room-refresh" type="button">Refresh</button>
+                    <span class="ca-muted">${inRoom ? `${people.length} in room` : "Not in a chat room"} · ${(/* @__PURE__ */ new Date()).toLocaleTimeString()}</span>
+                </div>
+                <div class="ca-muted">${escapeHtml(status)}</div>
+            </div>
+            ${people.map((c) => `<div class="ca-card">
+                <strong>${escapeHtml(CharacterNickname(c))} (${c.MemberNumber})</strong>
+                <div><b>Clothes:</b> ${names(c.Appearance.filter(isClothing))}</div>
+                <div><b>Restraints:</b> ${names(c.Appearance.filter((i) => i.Asset.IsRestraint))}</div>
+                <div><b>Other items:</b> ${names(c.Appearance.filter((i) => isItemGroup(i) && !i.Asset.IsRestraint))}</div>
+                <div class="ca-row"><button class="ca-btn" data-copy="${c.MemberNumber}" type="button">Copy code</button></div>
+            </div>`).join("")}`;
+      el.querySelector("#ra-room-refresh").onclick = () => {
+        status = "";
+        people.forEach((c) => record(c));
+        render();
+      };
+      el.querySelectorAll("[data-copy]").forEach((b) => {
+        b.onclick = async () => {
+          try {
+            const target = people.find((c) => c.MemberNumber === Number(b.dataset.copy));
+            await navigator.clipboard.writeText(exportCharacter(target));
+            status = "Copied.";
+          } catch (err) {
+            status = err.message;
+            logError("room", err);
+          }
+          render();
+        };
+      });
+    }
+    render();
+  }
+
   // src/ui/panel.js
   function mountPanel() {
     const style = document.createElement("style");
@@ -1324,7 +1369,7 @@ ${summary}`);
     document.head.appendChild(style);
     const root = document.createElement("div");
     root.id = "chaos-aura-overlay-root";
-    const tabs = [["restraints", "Restraints"], ["wardrobe", "Wardrobe"], ["aura", "Aura"], ["cheats", "Cheats"], ["history", "History"], ["errors", "Errors"]];
+    const tabs = [["restraints", "Restraints"], ["wardrobe", "Wardrobe"], ["aura", "Aura"], ["cheats", "Cheats"], ["history", "History"], ["room", "Room"], ["errors", "Errors"]];
     root.innerHTML = `
         <button id="chaos-aura-toggle" type="button">RiftAura</button>
         <div id="chaos-aura-panel">
@@ -1390,7 +1435,7 @@ ${summary}`);
                         <label><input type="checkbox" id="ca-retrib" ${config.retribution ? "checked" : ""}> Retribution</label>
                     </div>
                     <strong>Triggers:</strong>
-                    ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"]].map(([k, l]) => `<div class="ca-row"><label><input type="checkbox" data-trigger="${k}" ${config.triggers[k] ? "checked" : ""}> ${l}</label></div>`).join("")}
+                    ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"], ["scripts", "Scripts from others"]].map(([k, l]) => `<div class="ca-row"><label><input type="checkbox" data-trigger="${k}" ${config.triggers[k] ? "checked" : ""}> ${l}</label></div>`).join("")}
                     <div class="ca-row">
                         <label><input type="checkbox" id="ca-restraints" ${config.restraintsOnly ? "checked" : ""}> Ignore item changes that are not restraints</label>
                     </div>
@@ -1448,6 +1493,7 @@ ${summary}`);
       aura: renderAuraTab,
       cheats: () => mountCheats($("ca-tab-cheats")),
       history: () => mountHistory($("ca-tab-history")),
+      room: () => mountRoom($("ca-tab-room")),
       errors: renderErrorLogTab
     };
     function show(active) {
@@ -1498,16 +1544,37 @@ ${summary}`);
     });
     loadData();
     snapshotCurrent();
+    let remote = 0;
     const keepBaseline = () => {
-      if (!isPending()) snapshotCurrent();
+      if (!remote && !isPending()) snapshotCurrent();
+    };
+    const whileRemote = (run, done) => {
+      remote++;
+      const finish = () => {
+        remote--;
+        done();
+      };
+      let ret;
+      try {
+        ret = run();
+      } catch (err) {
+        remote--;
+        throw err;
+      }
+      if (typeof ret?.then === "function") return ret.finally(finish);
+      finish();
+      return ret;
     };
     const watch = (name, isMine, source) => mod.hookFunction(name, 0, (args, next) => {
-      const ret = next(args);
-      if (isMine(args[0])) scheduleSelfRevert(source(args[0]));
-      else keepBaseline();
-      return ret;
+      const from = source(args[0]);
+      if (!isMine(args[0]) || from === Player.MemberNumber) {
+        const ret = next(args);
+        keepBaseline();
+        return ret;
+      }
+      return whileRemote(() => next(args), () => scheduleSelfRevert(from));
     });
-    watch("ChatRoomSyncItem", (d) => d?.Item?.Target === Player.MemberNumber, (d) => d?.Source);
+    watch("ChatRoomSyncItem", (d) => d?.Item?.Target === Player.MemberNumber, (d) => d?.Item && d?.Source);
     watch("ChatRoomSyncSingle", (d) => d?.Character?.MemberNumber === Player.MemberNumber, (d) => d?.SourceMemberNumber);
     mod.hookFunction("ChatRoomCharacterItemUpdate", 0, (args, next) => {
       const ret = next(args);
@@ -1520,7 +1587,16 @@ ${summary}`);
       handleAuraCommand(input.slice(5));
       ElementValue("InputChat", "");
     });
-    mod.hookFunction("ChatRoomMessage", 100, (args, next) => handleSpell(args[0]) ? void 0 : next(args));
+    const worn = () => JSON.stringify(ServerAppearanceBundle(Player.Appearance));
+    mod.hookFunction("ChatRoomMessage", 100, (args, next) => {
+      if (handleSpell(args[0])) return void 0;
+      const sender = args[0]?.Sender;
+      if (typeof sender !== "number" || sender === Player.MemberNumber) return next(args);
+      const before = worn();
+      return whileRemote(() => next(args), () => {
+        if (worn() !== before) scheduleSelfRevert(sender, false);
+      });
+    });
     loadCheats(mod);
     loadHistory(mod);
     mountPanel();
