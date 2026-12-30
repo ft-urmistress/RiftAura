@@ -74,6 +74,8 @@ function getChangedGroups(before, after) {
         const a = find(before, group);
         const b = find(after, group);
         if (JSON.stringify(a) === JSON.stringify(b)) return false;
+        // The game's script item (hides or blocks body parts) has its own trigger
+        if (group === "ItemScript") return config.triggers.scripts;
         if (group.startsWith("Item")) {
             return config.triggers.items && (!config.restraintsOnly || [a, b].some((i) => i && isRestraintBundle(i)));
         }
@@ -123,7 +125,7 @@ function applySelfRevertAndRetribution(attackerMemberNumber) {
 
         const beforeSet = new Set(lastAppearance.map((i) => JSON.stringify(i)));
         const addedItems = currentAppearance.filter((i) =>
-            changedGroups.includes(i.Group) && i.Group.startsWith("Item") && !beforeSet.has(JSON.stringify(i)));
+            changedGroups.includes(i.Group) && i.Group.startsWith("Item") && i.Group !== "ItemScript" && !beforeSet.has(JSON.stringify(i)));
 
         if (changedGroups.length) restoreGroups(changedGroups);
 

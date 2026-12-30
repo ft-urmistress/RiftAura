@@ -114,7 +114,7 @@ export function mountPanel() {
                         <label><input type="checkbox" id="ca-retrib" ${config.retribution ? "checked" : ""}> Retribution</label>
                     </div>
                     <strong>Triggers:</strong>
-                    ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"]].map(([k, l]) =>
+                    ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"], ["scripts", "Scripts from others"]].map(([k, l]) =>
                         `<div class="ca-row"><label><input type="checkbox" data-trigger="${k}" ${config.triggers[k] ? "checked" : ""}> ${l}</label></div>`).join("")}
                     <div class="ca-row">
                         <label><input type="checkbox" id="ca-restraints" ${config.restraintsOnly ? "checked" : ""}> Ignore item changes that are not restraints</label>

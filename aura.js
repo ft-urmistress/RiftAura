@@ -192,14 +192,14 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.2.1";
+  var VERSION = "2.3.0";
   var config = {
     enabled: true,
     retribution: true,
     restraintsOnly: true,
     delayMs: 150,
     whiteList: [],
-    triggers: { clothes: true, items: true, pose: true, magic: false },
+    triggers: { clothes: true, items: true, pose: true, magic: false, scripts: false },
     cheats: {}
   };
   var errorLogs = [];
@@ -284,6 +284,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
       const a = find(before, group);
       const b = find(after, group);
       if (JSON.stringify(a) === JSON.stringify(b)) return false;
+      if (group === "ItemScript") return config.triggers.scripts;
       if (group.startsWith("Item")) {
         return config.triggers.items && (!config.restraintsOnly || [a, b].some((i) => i && isRestraintBundle(i)));
       }
@@ -322,7 +323,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
         return;
       }
       const beforeSet = new Set(lastAppearance.map((i) => JSON.stringify(i)));
-      const addedItems = currentAppearance.filter((i) => changedGroups.includes(i.Group) && i.Group.startsWith("Item") && !beforeSet.has(JSON.stringify(i)));
+      const addedItems = currentAppearance.filter((i) => changedGroups.includes(i.Group) && i.Group.startsWith("Item") && i.Group !== "ItemScript" && !beforeSet.has(JSON.stringify(i)));
       if (changedGroups.length) restoreGroups(changedGroups);
       if (poseChanged && typeof ServerSend === "function") {
         Player.ActivePose = [...lastPose];
@@ -1390,7 +1391,7 @@ ${summary}`);
                         <label><input type="checkbox" id="ca-retrib" ${config.retribution ? "checked" : ""}> Retribution</label>
                     </div>
                     <strong>Triggers:</strong>
-                    ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"]].map(([k, l]) => `<div class="ca-row"><label><input type="checkbox" data-trigger="${k}" ${config.triggers[k] ? "checked" : ""}> ${l}</label></div>`).join("")}
+                    ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"], ["scripts", "Scripts from others"]].map(([k, l]) => `<div class="ca-row"><label><input type="checkbox" data-trigger="${k}" ${config.triggers[k] ? "checked" : ""}> ${l}</label></div>`).join("")}
                     <div class="ca-row">
                         <label><input type="checkbox" id="ca-restraints" ${config.restraintsOnly ? "checked" : ""}> Ignore item changes that are not restraints</label>
                     </div>
