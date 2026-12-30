@@ -98,7 +98,7 @@ function restoreGroups(groups) {
     ChatRoomCharacterUpdate(Player);
 }
 
-function applySelfRevertAndRetribution(attackerMemberNumber) {
+function applySelfRevertAndRetribution(attackerMemberNumber, retaliate) {
     try {
         if (Date.now() < suppressAuraUntil) {
             snapshotCurrent();
@@ -145,7 +145,7 @@ function applySelfRevertAndRetribution(attackerMemberNumber) {
 
         const retriableItems = addedItems.filter((item) => resolveRawGroup(item) !== "ItemHandheld");
         const canRetribute =
-            config.retribution &&
+            retaliate && config.retribution &&
             attacker &&
             attacker.MemberNumber !== Player.MemberNumber &&
             retriableItems.length > 0 &&
@@ -166,7 +166,7 @@ function applySelfRevertAndRetribution(attackerMemberNumber) {
     }
 }
 
-export function scheduleSelfRevert(attackerMemberNumber) {
+export function scheduleSelfRevert(attackerMemberNumber, retaliate = true) {
     if (Date.now() < suppressAuraUntil) {
         snapshotCurrent();
         return;
@@ -180,6 +180,6 @@ export function scheduleSelfRevert(attackerMemberNumber) {
     }
     pendingTimer = setTimeout(() => {
         pendingTimer = null;
-        applySelfRevertAndRetribution(attackerMemberNumber);
+        applySelfRevertAndRetribution(attackerMemberNumber, retaliate);
     }, Math.max(0, Number(config.delayMs) || 0));
 }

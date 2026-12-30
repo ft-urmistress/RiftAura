@@ -19,14 +19,28 @@ function start() {
     loadData();
     snapshotCurrent();
 
-    const keepBaseline = () => { if (!isPending()) snapshotCurrent(); };
-    const watch = (name, isMine, source) => mod.hookFunction(name, 0, (args, next) => {
-        const ret = next(args);
-        if (isMine(args[0])) scheduleSelfRevert(source(args[0]));
-        else keepBaseline();
+    // While another player's update is being processed, nothing may become the new baseline
+    let remote = 0;
+    const keepBaseline = () => { if (!remote && !isPending()) snapshotCurrent(); };
+    const whileRemote = (run, done) => {
+        remote++;
+        const finish = () => { remote--; done(); };
+        let ret;
+        try { ret = run(); } catch (err) { remote--; throw err; }
+        if (typeof ret?.then === "function") return ret.finally(finish);
+        finish();
         return ret;
+    };
+    const watch = (name, isMine, source) => mod.hookFunction(name, 0, (args, next) => {
+        const from = source(args[0]);
+        if (!isMine(args[0]) || from === Player.MemberNumber) {
+            const ret = next(args);
+            keepBaseline();
+            return ret;
+        }
+        return whileRemote(() => next(args), () => scheduleSelfRevert(from));
     });
-    watch("ChatRoomSyncItem", (d) => d?.Item?.Target === Player.MemberNumber, (d) => d?.Source);
+    watch("ChatRoomSyncItem", (d) => d?.Item?.Target === Player.MemberNumber, (d) => d?.Item && d?.Source);
     watch("ChatRoomSyncSingle", (d) => d?.Character?.MemberNumber === Player.MemberNumber, (d) => d?.SourceMemberNumber);
 
     mod.hookFunction("ChatRoomCharacterItemUpdate", 0, (args, next) => {
@@ -43,7 +57,16 @@ function start() {
     });
 
     // Priority above LSCG so a blocked spell never reaches it
-    mod.hookFunction("ChatRoomMessage", 100, (args, next) => (handleSpell(args[0]) ? undefined : next(args)));
+    // Other addons can change your items in response to a message, so compare before and after.
+    const worn = () => JSON.stringify(ServerAppearanceBundle(Player.Appearance));
+    mod.hookFunction("ChatRoomMessage", 100, (args, next) => {
+        if (handleSpell(args[0])) return undefined;
+        const sender = args[0]?.Sender;
+        if (typeof sender !== "number" || sender === Player.MemberNumber) return next(args);
+        const before = worn();
+        // No retribution here: the sender may not be the one who caused the change
+        return whileRemote(() => next(args), () => { if (worn() !== before) scheduleSelfRevert(sender, false); });
+    });
     loadCheats(mod);
     loadHistory(mod);
 
