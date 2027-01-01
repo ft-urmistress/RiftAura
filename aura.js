@@ -192,7 +192,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.5.1";
+  var VERSION = "2.5.2";
   var config = {
     enabled: true,
     retribution: true,
@@ -223,6 +223,29 @@ One of mods you are using is using an old version of SDK. It will work for now b
     const date = d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
     const time = d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: true });
     return `${date}, ${time}`;
+  }
+  function parseDate(text) {
+    const m = /^\s*([a-z]+)\s+(\d{1,2}),?\s+(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?\s*([ap])\.?m\.?\s*$/i.exec(text);
+    if (!m) return null;
+    const [, monthName, day, year, hour, minute, second = "0", ms = "0", half] = m;
+    const month = [
+      "january",
+      "february",
+      "march",
+      "april",
+      "may",
+      "june",
+      "july",
+      "august",
+      "september",
+      "october",
+      "november",
+      "december"
+    ].indexOf(monthName.toLowerCase());
+    if (month < 0 || hour < 1 || hour > 12 || minute > 59 || second > 59) return null;
+    const h = Number(hour) % 12 + (half.toLowerCase() === "p" ? 12 : 0);
+    const d = new Date(Number(year), month, Number(day), h, Number(minute), Number(second), Number(ms.padEnd(3, "0")));
+    return d.getMonth() === month && d.getDate() === Number(day) ? d.getTime() : null;
   }
 
   // src/aura.js
@@ -931,7 +954,7 @@ ${summary}`);
         </label>`).join("");
     const extrasHtml = extras.map(([k, v]) => typeof v === "number" && v > 1e12 ? `
         <label>${escapeHtml(k)}
-            <input class="ca-panel-input" readonly value="${formatDate(v)}">
+            <input class="ca-panel-input ca-date" data-key="${escapeHtml(k)}" value="${formatDate(v)}" placeholder="January 1, 2027, 03:16:30.860 PM">
         </label>` : `
         <label>${escapeHtml(k)}
             <input class="ca-panel-input ca-extra" data-key="${escapeHtml(k)}" ${typeof v === "boolean" ? `type="checkbox" ${v ? "checked" : ""}` : `type="number" value="${v}"`}>
@@ -1005,8 +1028,14 @@ ${summary}`);
     });
     document.getElementById("ca-apply").onclick = () => {
       try {
+        const dates = [...restraintsTab.querySelectorAll(".ca-date")].map((el) => [el.dataset.key, parseDate(el.value)]);
+        if (dates.some(([, value]) => value === null)) {
+          document.getElementById("ca-apply").textContent = "Invalid date, check format";
+          return;
+        }
         backup();
         item.Property = item.Property || {};
+        for (const [key, value] of dates) item.Property[key] = value;
         restraintsTab.querySelectorAll(".ca-text").forEach((el) => {
           item.Property[el.dataset.key] = el.value;
         });
