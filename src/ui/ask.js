@@ -23,7 +23,7 @@ export function openAsk({ who, lines, canAlways, answer }) {
         <canvas width="175" height="350"></canvas>
         <div>Undo in <span data-left>${SECONDS}</span>s</div>
         ${button("accept", "Accept", "#16a34a")}${button("undo", "Undo", "#991b1b")}
-        ${canAlways ? button("always", "Always allow", "#334155") : ""}`;
+        ${canAlways ? button("always", "Always allow", "#334155") + button("deny", "Always deny", "#7f1d1d") : ""}`;
     document.body.appendChild(box);
     box.querySelectorAll("[data-choice]").forEach((b) => { b.onclick = () => answer(b.dataset.choice); });
 

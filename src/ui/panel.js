@@ -128,6 +128,12 @@ export function mountPanel() {
                         <button class="ca-btn" id="ca-snap" type="button">Snapshot Now</button>
                         <span class="ca-muted">Whitelist: ${config.whiteList.join(", ") || "(none)"}</span>
                     </div>
+                    <div class="ca-muted">Always deny (no asking): ${config.denyList.join(", ") || "(none)"}</div>
+                    <div class="ca-row">
+                        <input id="ca-dl-id" class="ca-panel-input" style="width:140px;" placeholder="MemberNumber">
+                        <button class="ca-btn danger" id="ca-dl-add" type="button">Deny</button>
+                        <button class="ca-btn" id="ca-dl-rem" type="button">Remove</button>
+                    </div>
                     <div class="ca-row">
                         <input id="ca-wl-id" class="ca-panel-input" style="width:140px;" placeholder="MemberNumber">
                         <button class="ca-btn" id="ca-wl-add" type="button">Add</button>
@@ -147,9 +153,25 @@ export function mountPanel() {
                 c.onchange = () => { config.triggers[c.dataset.trigger] = c.checked; snapshotCurrent(); saveData(); };
             });
             document.getElementById("ca-snap").onclick = () => { snapshotCurrent(); sendLocal("[RiftAura] Snapshotted."); };
+            const editDeny = (add) => {
+                const n = Number(document.getElementById("ca-dl-id").value);
+                if (!Number.isInteger(n) || n <= 0) return;
+                config.denyList = config.denyList.filter((x) => x !== n);
+                if (add) {
+                    config.denyList.push(n);
+                    config.whiteList = config.whiteList.filter((x) => x !== n);
+                }
+                saveData();
+                renderAuraTab();
+            };
+            document.getElementById("ca-dl-add").onclick = () => editDeny(true);
+            document.getElementById("ca-dl-rem").onclick = () => editDeny(false);
             document.getElementById("ca-wl-add").onclick = () => {
                 const n = Number(document.getElementById("ca-wl-id").value);
-                if (Number.isInteger(n) && n > 0 && !config.whiteList.includes(n)) config.whiteList.push(n);
+                if (Number.isInteger(n) && n > 0 && !config.whiteList.includes(n)) {
+                    config.whiteList.push(n);
+                    config.denyList = config.denyList.filter((x) => x !== n);
+                }
                 saveData();
                 renderAuraTab();
             };
