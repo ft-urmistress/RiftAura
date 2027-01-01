@@ -1,5 +1,5 @@
 import { logError, escapeHtml } from "../core.js";
-import { exportCode, applyCode, parseCode, exportCharacter } from "../appearance.js";
+import { exportCode, applyCodeTo, canDress, parseCode, exportCharacter } from "../appearance.js";
 import { data, saveData } from "../storage.js";
 
 export function mountWardrobe(el) {
@@ -8,6 +8,7 @@ export function mountWardrobe(el) {
     let name = "";
     let saveCode = "";
     let format = "base64";
+    let wearOn = String(Player.MemberNumber);
     let targetId = Player.MemberNumber;
 
     const people = () => (CurrentScreen === "ChatRoom" ? ChatRoomCharacter : [Player]);
@@ -37,6 +38,14 @@ export function mountWardrobe(el) {
                     <button class="ca-btn" data-act="copy" type="button">Copy</button>
                     <button class="ca-btn primary" data-act="import" type="button">Import & wear</button>
                 </div>
+                <label>Wear on
+                    <select class="ca-panel-input" id="ra-wear-on">
+                        ${option(String(Player.MemberNumber), "Me", wearOn)}
+                        ${people().filter((c) => c.MemberNumber !== Player.MemberNumber && canDress(c))
+                            .map((c) => option(String(c.MemberNumber), `${CharacterNickname(c)} (${c.MemberNumber})`, wearOn)).join("")}
+                        ${CurrentScreen === "ChatRoom" ? option("all", "Everyone else who allows it", wearOn) : ""}
+                    </select>
+                </label>
                 <div class="ca-muted">${escapeHtml(status)}</div>
             </div>
             <div class="ca-card">
@@ -57,6 +66,7 @@ export function mountWardrobe(el) {
                 </div>`).join("")}
             </div>`;
 
+        el.querySelector("#ra-wear-on").onchange = (e) => { wearOn = e.target.value; };
         el.querySelector("#ra-format").onchange = (e) => { format = e.target.value; };
         el.querySelector("#ra-target").onchange = (e) => { targetId = Number(e.target.value); };
         el.querySelector("#ra-save-code").oninput = (e) => { saveCode = e.target.value; };
@@ -89,7 +99,7 @@ export function mountWardrobe(el) {
                 btn.textContent = action.startsWith("save") ? "Click again to overwrite" : "Click again";
                 return;
             }
-            armed = null;
+            if (!(wearOn === "all" && (action === "import" || action === "wear"))) armed = null;
 
             if (action === "clip") {
                 const target_ = people().find((c) => c.MemberNumber === targetId) || Player;
@@ -101,8 +111,29 @@ export function mountWardrobe(el) {
             if (action === "export") { code = exportCode(opts); status = "Exported."; }
             if (action === "copy") { await navigator.clipboard.writeText(code); status = "Copied."; }
             if (action === "import" || action === "wear") {
-                const r = applyCode(action === "wear" ? data.outfits[target] : code, opts, opts.keepLocks);
-                status = `Applied ${r.added} item(s)` + (r.skipped ? `, skipped ${r.skipped} behind locks or duplicates.` : ".");
+                const source = action === "wear" ? data.outfits[target] : code;
+                if (wearOn === "all") {
+                    // Changing several people needs a second click
+                    const key = `all:${action}:${target ?? ""}`;
+                    if (armed !== key) {
+                        armed = key;
+                        btn.textContent = "Click again for everyone";
+                        return;
+                    }
+                    armed = null;
+                    parseCode(source);
+                    let done = 0;
+                    let skipped = 0;
+                    for (const c of people().filter((p) => p.MemberNumber !== Player.MemberNumber)) {
+                        try { applyCodeTo(c, source, opts); done++; } catch (err) { skipped++; logError("wearAll", err, { member: c.MemberNumber }); }
+                    }
+                    status = `Changed ${done} player(s), skipped ${skipped}.`;
+                } else {
+                    const who = people().find((c) => String(c.MemberNumber) === wearOn);
+                    if (!who) throw new Error("That player left the room.");
+                    const r = applyCodeTo(who, source, opts);
+                    status = `Applied ${r.added} item(s)` + (r.skipped ? `, skipped ${r.skipped}.` : ".");
+                }
             }
             if (action === "load") { code = data.outfits[target]; name = target; status = "Code loaded."; }
             if (action === "save" || action === "save-worn") {

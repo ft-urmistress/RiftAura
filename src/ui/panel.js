@@ -1,4 +1,4 @@
-import { config, errorLogs, hooks, logError, sendLocal, escapeHtml } from "../core.js";
+import { config, errorLogs, hooks, logError, sendLocal, escapeHtml, formatDate } from "../core.js";
 import { snapshotCurrent } from "../aura.js";
 import { saveData } from "../storage.js";
 import { mountEditor } from "./editor.js";
@@ -72,7 +72,7 @@ export function mountPanel() {
             const listHtml = errorLogs.length
                 ? errorLogs.map((e) => `
                     <div class="ca-log-item">
-                        <div><strong>${escapeHtml(e.source)}</strong> <span class="ca-muted">${e.time}</span></div>
+                        <div><strong>${escapeHtml(e.source)}</strong> <span class="ca-muted">${formatDate(e.time)}</span></div>
                         <div>${escapeHtml(e.message)}</div>
                         ${e.meta ? `<div class="ca-muted">meta: ${escapeHtml(JSON.stringify(e.meta))}</div>` : ""}
                     </div>

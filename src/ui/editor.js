@@ -1,4 +1,4 @@
-import { logError, sendLocal, escapeHtml } from "../core.js";
+import { logError, sendLocal, escapeHtml, formatDate, parseDate } from "../core.js";
 import { resolveRawGroup, pauseAuraGuard, snapshotCurrent } from "../aura.js";
 import { getArchetypeData, collectControls } from "../options.js";
 import { removeItems, removeAllRestraints, isLocked } from "../appearance.js";
@@ -83,7 +83,11 @@ function renderRestraintsTab() {
             <input class="ca-panel-input ca-text" data-key="${escapeHtml(t.name)}" maxlength="${t.max ?? 100}" value="${escapeHtml(prop[t.name])}">
         </label>`).join("");
 
-    const extrasHtml = extras.map(([k, v]) => `
+    // Large numbers are timestamps: shown and edited as dates
+    const extrasHtml = extras.map(([k, v]) => typeof v === "number" && v > 1e12 ? `
+        <label>${escapeHtml(k)}
+            <input class="ca-panel-input ca-date" data-key="${escapeHtml(k)}" value="${formatDate(v)}" placeholder="January 1, 2027, 03:16:30.860 PM">
+        </label>` : `
         <label>${escapeHtml(k)}
             <input class="ca-panel-input ca-extra" data-key="${escapeHtml(k)}" ${typeof v === "boolean" ? `type="checkbox" ${v ? "checked" : ""}` : `type="number" value="${v}"`}>
         </label>`).join("");
@@ -161,8 +165,15 @@ function renderRestraintsTab() {
 
     document.getElementById("ca-apply").onclick = () => {
         try {
+            // Check every date before changing anything
+            const dates = [...restraintsTab.querySelectorAll(".ca-date")].map((el) => [el.dataset.key, parseDate(el.value)]);
+            if (dates.some(([, value]) => value === null)) {
+                document.getElementById("ca-apply").textContent = "Invalid date, check format";
+                return;
+            }
             backup();
             item.Property = item.Property || {};
+            for (const [key, value] of dates) item.Property[key] = value;
             restraintsTab.querySelectorAll(".ca-text").forEach((el) => { item.Property[el.dataset.key] = el.value; });
             restraintsTab.querySelectorAll(".ca-extra").forEach((el) => {
                 item.Property[el.dataset.key] = el.type === "checkbox" ? el.checked : Number(el.value) || 0;

@@ -1,4 +1,4 @@
-import { logError, escapeHtml } from "../core.js";
+import { logError, escapeHtml, formatDate } from "../core.js";
 import { history, listeners, revertTo } from "../history.js";
 
 let targetId = null;
@@ -19,7 +19,7 @@ export function mountHistory(el) {
                 <div class="ca-muted">${escapeHtml(status)}</div>
             </div>
             ${list.map((e, i) => `<div class="ca-card">
-                <div class="ca-muted">${new Date(e.time).toLocaleTimeString()} · ${e.initial ? "First seen" : escapeHtml(e.by)}</div>
+                <div class="ca-muted">${formatDate(e.time)} · ${e.initial ? "First seen" : escapeHtml(e.by)}</div>
                 ${e.changes.map((c) => `<div>${escapeHtml(c)}</div>`).join("")}
                 <div class="ca-row">
                     <button class="ca-btn" data-copy="${i}" type="button">Copy code</button>

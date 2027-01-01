@@ -1,4 +1,4 @@
-export const VERSION = "2.4.0";
+export const VERSION = "2.5.2";
 export const config = { enabled: true, retribution: true, restraintsOnly: true, delayMs: 150, whiteList: [],
     triggers: { clothes: true, items: true, pose: true, magic: false, scripts: false }, cheats: {} };
 export const errorLogs = [];
@@ -19,4 +19,25 @@ export function sendLocal(text) {
 
 export function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+}
+
+// e.g. January 1, 2027, 03:16:30.860 PM (your local time)
+export function formatDate(value) {
+    const d = new Date(value);
+    const date = d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    const time = d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: true });
+    return `${date}, ${time}`;
+}
+
+// Reads the format above back into milliseconds (seconds optional). Returns null if it isn't a real date.
+export function parseDate(text) {
+    const m = /^\s*([a-z]+)\s+(\d{1,2}),?\s+(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?\s*([ap])\.?m\.?\s*$/i.exec(text);
+    if (!m) return null;
+    const [, monthName, day, year, hour, minute, second = "0", ms = "0", half] = m;
+    const month = ["january", "february", "march", "april", "may", "june", "july", "august",
+        "september", "october", "november", "december"].indexOf(monthName.toLowerCase());
+    if (month < 0 || hour < 1 || hour > 12 || minute > 59 || second > 59) return null;
+    const h = (Number(hour) % 12) + (half.toLowerCase() === "p" ? 12 : 0);
+    const d = new Date(Number(year), month, Number(day), h, Number(minute), Number(second), Number(ms.padEnd(3, "0")));
+    return d.getMonth() === month && d.getDate() === Number(day) ? d.getTime() : null;
 }

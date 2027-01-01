@@ -192,7 +192,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.4.0";
+  var VERSION = "2.5.2";
   var config = {
     enabled: true,
     retribution: true,
@@ -217,6 +217,35 @@ One of mods you are using is using an old version of SDK. It will work for now b
   }
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  }
+  function formatDate(value) {
+    const d = new Date(value);
+    const date = d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    const time = d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: true });
+    return `${date}, ${time}`;
+  }
+  function parseDate(text) {
+    const m = /^\s*([a-z]+)\s+(\d{1,2}),?\s+(\d{4}),?\s+(\d{1,2}):(\d{2})(?::(\d{2})(?:\.(\d{1,3}))?)?\s*([ap])\.?m\.?\s*$/i.exec(text);
+    if (!m) return null;
+    const [, monthName, day, year, hour, minute, second = "0", ms = "0", half] = m;
+    const month = [
+      "january",
+      "february",
+      "march",
+      "april",
+      "may",
+      "june",
+      "july",
+      "august",
+      "september",
+      "october",
+      "november",
+      "december"
+    ].indexOf(monthName.toLowerCase());
+    if (month < 0 || hour < 1 || hour > 12 || minute > 59 || second > 59) return null;
+    const h = Number(hour) % 12 + (half.toLowerCase() === "p" ? 12 : 0);
+    const d = new Date(Number(year), month, Number(day), h, Number(minute), Number(second), Number(ms.padEnd(3, "0")));
+    return d.getMonth() === month && d.getDate() === Number(day) ? d.getTime() : null;
   }
 
   // src/aura.js
@@ -425,7 +454,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
         sendLocal("[RiftAura] No errors recorded.");
         return;
       }
-      const summary = errorLogs.slice(0, 5).map((e) => `[${e.time}] ${e.source}: ${e.message}`).join("\n");
+      const summary = errorLogs.slice(0, 5).map((e) => `[${formatDate(e.time)}] ${e.source}: ${e.message}`).join("\n");
       sendLocal(`[RiftAura] Recent errors (${errorLogs.length}):
 ${summary}`);
       return;
@@ -837,6 +866,25 @@ ${summary}`);
     commit();
     return { added: added.length, skipped: incoming.length - added.length };
   }
+  function canDress(target) {
+    return CurrentScreen === "ChatRoom" && ChatRoomCharacter.includes(target) && Player.CanInteract() && ServerChatRoomGetAllowItem(Player, target) && !target.HasOnBlacklist?.(Player) && !target.HasOnGhostlist?.(Player);
+  }
+  function applyCodeTo(target, code, scope) {
+    if (target.MemberNumber === Player.MemberNumber) return applyCode(code, scope, scope.keepLocks);
+    if (!canDress(target)) throw new Error("You don't have permission to change this player.");
+    const clothesAllowed = Player.CanChangeClothesOn?.(target) ?? true;
+    const allowed = { clothes: scope.clothes && clothesAllowed, restraints: scope.restraints };
+    const incoming = parseCode(code).map((b) => ServerBundledItemToAppearanceItem(target.AssetFamily, stripLock(b))).filter((i) => i && inScope(i, allowed));
+    if (!incoming.length) throw new Error("Nothing in the code can be put on this player.");
+    const kept = target.Appearance.filter((i) => !inScope(i, allowed) || isLocked(i) || isItemGroup(i) && InventoryBlockedOrLimited(target, i));
+    const used = new Set(kept.map(resolveRawGroup));
+    const added = incoming.filter((i) => !used.has(resolveRawGroup(i)) && !(isItemGroup(i) && InventoryBlockedOrLimited(target, i)));
+    target.Appearance = kept.concat(added);
+    CharacterRefresh(target, false);
+    ChatRoomCharacterUpdate(target);
+    record(target, Player.MemberNumber);
+    return { added: added.length, skipped: incoming.length - added.length };
+  }
 
   // src/ui/editor.js
   var backups = /* @__PURE__ */ new Map();
@@ -904,7 +952,10 @@ ${summary}`);
         <label>${escapeHtml(t.name)}
             <input class="ca-panel-input ca-text" data-key="${escapeHtml(t.name)}" maxlength="${t.max ?? 100}" value="${escapeHtml(prop[t.name])}">
         </label>`).join("");
-    const extrasHtml = extras.map(([k, v]) => `
+    const extrasHtml = extras.map(([k, v]) => typeof v === "number" && v > 1e12 ? `
+        <label>${escapeHtml(k)}
+            <input class="ca-panel-input ca-date" data-key="${escapeHtml(k)}" value="${formatDate(v)}" placeholder="January 1, 2027, 03:16:30.860 PM">
+        </label>` : `
         <label>${escapeHtml(k)}
             <input class="ca-panel-input ca-extra" data-key="${escapeHtml(k)}" ${typeof v === "boolean" ? `type="checkbox" ${v ? "checked" : ""}` : `type="number" value="${v}"`}>
         </label>`).join("");
@@ -977,8 +1028,14 @@ ${summary}`);
     });
     document.getElementById("ca-apply").onclick = () => {
       try {
+        const dates = [...restraintsTab.querySelectorAll(".ca-date")].map((el) => [el.dataset.key, parseDate(el.value)]);
+        if (dates.some(([, value]) => value === null)) {
+          document.getElementById("ca-apply").textContent = "Invalid date, check format";
+          return;
+        }
         backup();
         item.Property = item.Property || {};
+        for (const [key, value] of dates) item.Property[key] = value;
         restraintsTab.querySelectorAll(".ca-text").forEach((el) => {
           item.Property[el.dataset.key] = el.value;
         });
@@ -1016,6 +1073,7 @@ ${summary}`);
     let name = "";
     let saveCode = "";
     let format = "base64";
+    let wearOn = String(Player.MemberNumber);
     let targetId2 = Player.MemberNumber;
     const people = () => CurrentScreen === "ChatRoom" ? ChatRoomCharacter : [Player];
     const opts = { clothes: true, restraints: true, keepLocks: false };
@@ -1043,6 +1101,13 @@ ${summary}`);
                     <button class="ca-btn" data-act="copy" type="button">Copy</button>
                     <button class="ca-btn primary" data-act="import" type="button">Import & wear</button>
                 </div>
+                <label>Wear on
+                    <select class="ca-panel-input" id="ra-wear-on">
+                        ${option(String(Player.MemberNumber), "Me", wearOn)}
+                        ${people().filter((c) => c.MemberNumber !== Player.MemberNumber && canDress(c)).map((c) => option(String(c.MemberNumber), `${CharacterNickname(c)} (${c.MemberNumber})`, wearOn)).join("")}
+                        ${CurrentScreen === "ChatRoom" ? option("all", "Everyone else who allows it", wearOn) : ""}
+                    </select>
+                </label>
                 <div class="ca-muted">${escapeHtml(status)}</div>
             </div>
             <div class="ca-card">
@@ -1062,6 +1127,9 @@ ${summary}`);
                     <button class="ca-btn danger" data-act="delete" data-name="${escapeHtml(n)}" type="button">Delete</button>
                 </div>`).join("")}
             </div>`;
+      el.querySelector("#ra-wear-on").onchange = (e) => {
+        wearOn = e.target.value;
+      };
       el.querySelector("#ra-format").onchange = (e) => {
         format = e.target.value;
       };
@@ -1106,7 +1174,7 @@ ${summary}`);
           btn.textContent = action.startsWith("save") ? "Click again to overwrite" : "Click again";
           return;
         }
-        armed = null;
+        if (!(wearOn === "all" && (action === "import" || action === "wear"))) armed = null;
         if (action === "clip") {
           const target_ = people().find((c) => c.MemberNumber === targetId2) || Player;
           code = exportCharacter(target_, format);
@@ -1123,8 +1191,34 @@ ${summary}`);
           status = "Copied.";
         }
         if (action === "import" || action === "wear") {
-          const r = applyCode(action === "wear" ? data.outfits[target] : code, opts, opts.keepLocks);
-          status = `Applied ${r.added} item(s)` + (r.skipped ? `, skipped ${r.skipped} behind locks or duplicates.` : ".");
+          const source = action === "wear" ? data.outfits[target] : code;
+          if (wearOn === "all") {
+            const key = `all:${action}:${target ?? ""}`;
+            if (armed !== key) {
+              armed = key;
+              btn.textContent = "Click again for everyone";
+              return;
+            }
+            armed = null;
+            parseCode(source);
+            let done = 0;
+            let skipped = 0;
+            for (const c of people().filter((p) => p.MemberNumber !== Player.MemberNumber)) {
+              try {
+                applyCodeTo(c, source, opts);
+                done++;
+              } catch (err) {
+                skipped++;
+                logError("wearAll", err, { member: c.MemberNumber });
+              }
+            }
+            status = `Changed ${done} player(s), skipped ${skipped}.`;
+          } else {
+            const who = people().find((c) => String(c.MemberNumber) === wearOn);
+            if (!who) throw new Error("That player left the room.");
+            const r = applyCodeTo(who, source, opts);
+            status = `Applied ${r.added} item(s)` + (r.skipped ? `, skipped ${r.skipped}.` : ".");
+          }
         }
         if (action === "load") {
           code = data.outfits[target];
@@ -1243,7 +1337,7 @@ ${summary}`);
                 <div class="ca-muted">${escapeHtml(status)}</div>
             </div>
             ${list2.map((e, i) => `<div class="ca-card">
-                <div class="ca-muted">${new Date(e.time).toLocaleTimeString()} · ${e.initial ? "First seen" : escapeHtml(e.by)}</div>
+                <div class="ca-muted">${formatDate(e.time)} · ${e.initial ? "First seen" : escapeHtml(e.by)}</div>
                 ${e.changes.map((c) => `<div>${escapeHtml(c)}</div>`).join("")}
                 <div class="ca-row">
                     <button class="ca-btn" data-copy="${i}" type="button">Copy code</button>
@@ -1302,7 +1396,7 @@ ${summary}`);
             <div class="ca-card">
                 <div class="ca-row">
                     <button class="ca-btn primary" id="ra-room-refresh" type="button">Refresh</button>
-                    <span class="ca-muted">${inRoom ? `${people.length} in room` : "Not in a chat room"} · ${(/* @__PURE__ */ new Date()).toLocaleTimeString()}</span>
+                    <span class="ca-muted">${inRoom ? `${people.length} in room` : "Not in a chat room"} · ${formatDate(Date.now())}</span>
                 </div>
                 <div class="ca-muted">${escapeHtml(status)}</div>
             </div>
@@ -1396,7 +1490,7 @@ ${summary}`);
       if (!errorsTab) return;
       const listHtml = errorLogs.length ? errorLogs.map((e) => `
                     <div class="ca-log-item">
-                        <div><strong>${escapeHtml(e.source)}</strong> <span class="ca-muted">${e.time}</span></div>
+                        <div><strong>${escapeHtml(e.source)}</strong> <span class="ca-muted">${formatDate(e.time)}</span></div>
                         <div>${escapeHtml(e.message)}</div>
                         ${e.meta ? `<div class="ca-muted">meta: ${escapeHtml(JSON.stringify(e.meta))}</div>` : ""}
                     </div>
