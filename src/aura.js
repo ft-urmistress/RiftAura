@@ -119,13 +119,24 @@ function ask(attackerMemberNumber, retaliate, lines) {
         if (!current) return;
         if (choice === "always" && typeof current.attacker === "number" && !config.whiteList.includes(current.attacker)) {
             config.whiteList.push(current.attacker);
+            config.denyList = config.denyList.filter((x) => x !== current.attacker);
+            saveData();
+        }
+        if (choice === "deny" && typeof current.attacker === "number" && !config.denyList.includes(current.attacker)) {
+            config.denyList.push(current.attacker);
+            config.whiteList = config.whiteList.filter((x) => x !== current.attacker);
+            config.denyList = config.denyList.filter((x) => x !== current.attacker);
+            saveData();
+        }
+        if (choice === "never" && typeof current.attacker === "number" && !config.denyList.includes(current.attacker)) {
+            config.denyList.push(current.attacker);
             saveData();
         }
         if (choice === "accept" || choice === "always") return snapshotCurrent();
         asking = null;
         closeAsk();
         // No retribution when the timer runs out: you may just be away
-        applySelfRevertAndRetribution(current.attacker, choice === "undo" && current.retaliate, true);
+        applySelfRevertAndRetribution(current.attacker, (choice === "undo" || choice === "deny") && current.retaliate, true);
     };
     openAsk({
         who: attacker ? getNicknameSafe(attacker) : "Someone",
@@ -166,9 +177,13 @@ function applySelfRevertAndRetribution(attackerMemberNumber, retaliate, decided 
             return;
         }
 
-        note(attackerMemberNumber, `${config.askBeforeKeeping && !decided ? "asking about" : "undoing"} ${changedGroups.join(", ") || "pose"}`);
+        note(attackerMemberNumber, `${config.askBeforeKeeping && !decided && !config.denyList.includes(attackerMemberNumber) ? "asking about" : "undoing"} ${changedGroups.join(", ") || "pose"}`);
 
-        if (config.askBeforeKeeping && !decided) {
+        const denied = config.denyList.includes(attackerMemberNumber);
+        // A denied change on top of someone else's pending one: nobody gets the other's items back
+        if (denied && asking && asking.attacker !== attackerMemberNumber) retaliate = false;
+
+        if (config.askBeforeKeeping && !decided && !denied) {
             ask(attackerMemberNumber, retaliate, describeChanges(changedGroups, currentAppearance, poseChanged));
             return;
         }
