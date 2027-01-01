@@ -115,6 +115,7 @@ export function mountPanel() {
                         <label><input type="checkbox" id="ca-enabled" ${config.enabled ? "checked" : ""}> Enabled</label>
                         <label><input type="checkbox" id="ca-retrib" ${config.retribution ? "checked" : ""}> Retribution</label>
                     </div>
+                    <div class="ca-row"><label><input type="checkbox" id="ca-ask" ${config.askBeforeKeeping ? "checked" : ""}> Ask before keeping (30s, then undo)</label></div>
                     <strong>Triggers:</strong>
                     ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"], ["scripts", "Scripts from others"]].map(([k, l]) =>
                         `<div class="ca-row"><label><input type="checkbox" data-trigger="${k}" ${config.triggers[k] ? "checked" : ""}> ${l}</label></div>`).join("")}
@@ -134,6 +135,7 @@ export function mountPanel() {
             `;
             document.getElementById("ca-enabled").onchange = (e) => { config.enabled = e.target.checked; if (config.enabled) snapshotCurrent(); saveData(); };
             document.getElementById("ca-retrib").onchange = (e) => { config.retribution = e.target.checked; saveData(); };
+            document.getElementById("ca-ask").onchange = (e) => { config.askBeforeKeeping = e.target.checked; snapshotCurrent(); saveData(); };
             document.getElementById("ca-restraints").onchange = (e) => { config.restraintsOnly = e.target.checked; saveData(); };
             auraTab.querySelectorAll("[data-trigger]").forEach((c) => {
                 c.onchange = () => { config.triggers[c.dataset.trigger] = c.checked; snapshotCurrent(); saveData(); };
