@@ -192,7 +192,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.7.1";
+  var VERSION = "2.7.2";
   var config = {
     enabled: true,
     retribution: true,
@@ -798,8 +798,29 @@ ${summary}`);
     after("ChatRoomSyncSingle", (d) => record(find(d?.Character?.MemberNumber), d?.SourceMemberNumber));
     after("ChatRoomSync", () => ChatRoomCharacter.forEach((c) => record(c)));
     after("ChatRoomSyncMemberJoin", (d) => record(find(d?.SourceMemberNumber)));
-    record(Player);
-    if (CurrentScreen === "ChatRoom") ChatRoomCharacter.forEach((c) => record(c));
+    const scan = () => (CurrentScreen === "ChatRoom" ? ChatRoomCharacter : [Player]).forEach((c) => record(c));
+    scan();
+    setInterval(scan, 1e3);
+  }
+
+  // src/backup.js
+  function listenToServer() {
+    if (typeof ServerSocket === "undefined" || !ServerSocket?.on) {
+      note(Player.MemberNumber, "server connection not found; only function hooks are active");
+      return;
+    }
+    const watch = (event, isMine, source) => ServerSocket.on(event, (data2) => {
+      try {
+        const from = source(data2);
+        if (!isMine(data2) || from === Player.MemberNumber) return;
+        note(from, `received ${event}`);
+        scheduleSelfRevert(from);
+      } catch (err) {
+        logError(`socket:${event}`, err);
+      }
+    });
+    watch("ChatRoomSyncItem", (d) => d?.Item?.Target === Player.MemberNumber, (d) => d?.Source);
+    watch("ChatRoomSyncSingle", (d) => d?.Character?.MemberNumber === Player.MemberNumber, (d) => d?.SourceMemberNumber);
   }
 
   // src/options.js
@@ -1958,6 +1979,7 @@ ${summary}`);
     });
     loadCheats(mod);
     loadHistory(mod);
+    listenToServer();
     mountPanel();
     sendLocal(`[RiftAura] ${VERSION} loaded. Use /aura help.`);
   }

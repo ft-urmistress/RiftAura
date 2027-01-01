@@ -80,6 +80,8 @@ export function loadHistory(mod) {
     after("ChatRoomSync", () => ChatRoomCharacter.forEach((c) => record(c)));
     after("ChatRoomSyncMemberJoin", (d) => record(find(d?.SourceMemberNumber)));
 
-    record(Player);
-    if (CurrentScreen === "ChatRoom") ChatRoomCharacter.forEach((c) => record(c));
+    const scan = () => (CurrentScreen === "ChatRoom" ? ChatRoomCharacter : [Player]).forEach((c) => record(c));
+    scan();
+    // Catches changes that no hook reported (shown as "Unknown")
+    setInterval(scan, 1000);
 }
