@@ -1,4 +1,4 @@
-import { config, errorLogs, hooks, sendLocal } from "./core.js";
+import { config, errorLogs, hooks, sendLocal, formatDate } from "./core.js";
 import { snapshotCurrent } from "./aura.js";
 import { saveData } from "./storage.js";
 
@@ -33,7 +33,7 @@ export function handleAuraCommand(rawArgs = "") {
             sendLocal("[RiftAura] No errors recorded.");
             return;
         }
-        const summary = errorLogs.slice(0, 5).map((e) => `[${e.time}] ${e.source}: ${e.message}`).join("\n");
+        const summary = errorLogs.slice(0, 5).map((e) => `[${formatDate(e.time)}] ${e.source}: ${e.message}`).join("\n");
         sendLocal(`[RiftAura] Recent errors (${errorLogs.length}):\n${summary}`);
         return;
     }

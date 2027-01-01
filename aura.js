@@ -192,7 +192,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.5.0";
+  var VERSION = "2.5.1";
   var config = {
     enabled: true,
     retribution: true,
@@ -217,6 +217,12 @@ One of mods you are using is using an old version of SDK. It will work for now b
   }
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+  }
+  function formatDate(value) {
+    const d = new Date(value);
+    const date = d.toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" });
+    const time = d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", second: "2-digit", fractionalSecondDigits: 3, hour12: true });
+    return `${date}, ${time}`;
   }
 
   // src/aura.js
@@ -425,7 +431,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
         sendLocal("[RiftAura] No errors recorded.");
         return;
       }
-      const summary = errorLogs.slice(0, 5).map((e) => `[${e.time}] ${e.source}: ${e.message}`).join("\n");
+      const summary = errorLogs.slice(0, 5).map((e) => `[${formatDate(e.time)}] ${e.source}: ${e.message}`).join("\n");
       sendLocal(`[RiftAura] Recent errors (${errorLogs.length}):
 ${summary}`);
       return;
@@ -923,7 +929,10 @@ ${summary}`);
         <label>${escapeHtml(t.name)}
             <input class="ca-panel-input ca-text" data-key="${escapeHtml(t.name)}" maxlength="${t.max ?? 100}" value="${escapeHtml(prop[t.name])}">
         </label>`).join("");
-    const extrasHtml = extras.map(([k, v]) => `
+    const extrasHtml = extras.map(([k, v]) => typeof v === "number" && v > 1e12 ? `
+        <label>${escapeHtml(k)}
+            <input class="ca-panel-input" readonly value="${formatDate(v)}">
+        </label>` : `
         <label>${escapeHtml(k)}
             <input class="ca-panel-input ca-extra" data-key="${escapeHtml(k)}" ${typeof v === "boolean" ? `type="checkbox" ${v ? "checked" : ""}` : `type="number" value="${v}"`}>
         </label>`).join("");
@@ -1299,7 +1308,7 @@ ${summary}`);
                 <div class="ca-muted">${escapeHtml(status)}</div>
             </div>
             ${list2.map((e, i) => `<div class="ca-card">
-                <div class="ca-muted">${new Date(e.time).toLocaleTimeString()} · ${e.initial ? "First seen" : escapeHtml(e.by)}</div>
+                <div class="ca-muted">${formatDate(e.time)} · ${e.initial ? "First seen" : escapeHtml(e.by)}</div>
                 ${e.changes.map((c) => `<div>${escapeHtml(c)}</div>`).join("")}
                 <div class="ca-row">
                     <button class="ca-btn" data-copy="${i}" type="button">Copy code</button>
@@ -1358,7 +1367,7 @@ ${summary}`);
             <div class="ca-card">
                 <div class="ca-row">
                     <button class="ca-btn primary" id="ra-room-refresh" type="button">Refresh</button>
-                    <span class="ca-muted">${inRoom ? `${people.length} in room` : "Not in a chat room"} · ${(/* @__PURE__ */ new Date()).toLocaleTimeString()}</span>
+                    <span class="ca-muted">${inRoom ? `${people.length} in room` : "Not in a chat room"} · ${formatDate(Date.now())}</span>
                 </div>
                 <div class="ca-muted">${escapeHtml(status)}</div>
             </div>
@@ -1452,7 +1461,7 @@ ${summary}`);
       if (!errorsTab) return;
       const listHtml = errorLogs.length ? errorLogs.map((e) => `
                     <div class="ca-log-item">
-                        <div><strong>${escapeHtml(e.source)}</strong> <span class="ca-muted">${e.time}</span></div>
+                        <div><strong>${escapeHtml(e.source)}</strong> <span class="ca-muted">${formatDate(e.time)}</span></div>
                         <div>${escapeHtml(e.message)}</div>
                         ${e.meta ? `<div class="ca-muted">meta: ${escapeHtml(JSON.stringify(e.meta))}</div>` : ""}
                     </div>
