@@ -105,3 +105,34 @@ export function applyCode(code, scope, keepLocks = false) {
     commit();
     return { added: added.length, skipped: incoming.length - added.length };
 }
+
+export function canDress(target) {
+    return CurrentScreen === "ChatRoom" && ChatRoomCharacter.includes(target) && Player.CanInteract()
+        && ServerChatRoomGetAllowItem(Player, target)
+        && !target.HasOnBlacklist?.(Player) && !target.HasOnGhostlist?.(Player);
+}
+
+// Like applyCode, for someone else: their permissions, locks and blocked items are respected, and no locks are added
+export function applyCodeTo(target, code, scope) {
+    if (target.MemberNumber === Player.MemberNumber) return applyCode(code, scope, scope.keepLocks);
+    if (!canDress(target)) throw new Error("You don't have permission to change this player.");
+    const clothesAllowed = Player.CanChangeClothesOn?.(target) ?? true;
+    const allowed = { clothes: scope.clothes && clothesAllowed, restraints: scope.restraints };
+
+    const incoming = parseCode(code)
+        .map((b) => ServerBundledItemToAppearanceItem(target.AssetFamily, stripLock(b)))
+        .filter((i) => i && inScope(i, allowed));
+    if (!incoming.length) throw new Error("Nothing in the code can be put on this player.");
+
+    const kept = target.Appearance.filter((i) => !inScope(i, allowed) || isLocked(i)
+        || (isItemGroup(i) && InventoryBlockedOrLimited(target, i)));
+    const used = new Set(kept.map(resolveRawGroup));
+    const added = incoming.filter((i) => !used.has(resolveRawGroup(i))
+        && !(isItemGroup(i) && InventoryBlockedOrLimited(target, i)));
+
+    target.Appearance = kept.concat(added);
+    CharacterRefresh(target, false);
+    ChatRoomCharacterUpdate(target);
+    record(target, Player.MemberNumber);
+    return { added: added.length, skipped: incoming.length - added.length };
+}

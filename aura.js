@@ -192,7 +192,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.4.0";
+  var VERSION = "2.5.0";
   var config = {
     enabled: true,
     retribution: true,
@@ -837,6 +837,25 @@ ${summary}`);
     commit();
     return { added: added.length, skipped: incoming.length - added.length };
   }
+  function canDress(target) {
+    return CurrentScreen === "ChatRoom" && ChatRoomCharacter.includes(target) && Player.CanInteract() && ServerChatRoomGetAllowItem(Player, target) && !target.HasOnBlacklist?.(Player) && !target.HasOnGhostlist?.(Player);
+  }
+  function applyCodeTo(target, code, scope) {
+    if (target.MemberNumber === Player.MemberNumber) return applyCode(code, scope, scope.keepLocks);
+    if (!canDress(target)) throw new Error("You don't have permission to change this player.");
+    const clothesAllowed = Player.CanChangeClothesOn?.(target) ?? true;
+    const allowed = { clothes: scope.clothes && clothesAllowed, restraints: scope.restraints };
+    const incoming = parseCode(code).map((b) => ServerBundledItemToAppearanceItem(target.AssetFamily, stripLock(b))).filter((i) => i && inScope(i, allowed));
+    if (!incoming.length) throw new Error("Nothing in the code can be put on this player.");
+    const kept = target.Appearance.filter((i) => !inScope(i, allowed) || isLocked(i) || isItemGroup(i) && InventoryBlockedOrLimited(target, i));
+    const used = new Set(kept.map(resolveRawGroup));
+    const added = incoming.filter((i) => !used.has(resolveRawGroup(i)) && !(isItemGroup(i) && InventoryBlockedOrLimited(target, i)));
+    target.Appearance = kept.concat(added);
+    CharacterRefresh(target, false);
+    ChatRoomCharacterUpdate(target);
+    record(target, Player.MemberNumber);
+    return { added: added.length, skipped: incoming.length - added.length };
+  }
 
   // src/ui/editor.js
   var backups = /* @__PURE__ */ new Map();
@@ -1016,6 +1035,7 @@ ${summary}`);
     let name = "";
     let saveCode = "";
     let format = "base64";
+    let wearOn = String(Player.MemberNumber);
     let targetId2 = Player.MemberNumber;
     const people = () => CurrentScreen === "ChatRoom" ? ChatRoomCharacter : [Player];
     const opts = { clothes: true, restraints: true, keepLocks: false };
@@ -1043,6 +1063,13 @@ ${summary}`);
                     <button class="ca-btn" data-act="copy" type="button">Copy</button>
                     <button class="ca-btn primary" data-act="import" type="button">Import & wear</button>
                 </div>
+                <label>Wear on
+                    <select class="ca-panel-input" id="ra-wear-on">
+                        ${option(String(Player.MemberNumber), "Me", wearOn)}
+                        ${people().filter((c) => c.MemberNumber !== Player.MemberNumber && canDress(c)).map((c) => option(String(c.MemberNumber), `${CharacterNickname(c)} (${c.MemberNumber})`, wearOn)).join("")}
+                        ${CurrentScreen === "ChatRoom" ? option("all", "Everyone else who allows it", wearOn) : ""}
+                    </select>
+                </label>
                 <div class="ca-muted">${escapeHtml(status)}</div>
             </div>
             <div class="ca-card">
@@ -1062,6 +1089,9 @@ ${summary}`);
                     <button class="ca-btn danger" data-act="delete" data-name="${escapeHtml(n)}" type="button">Delete</button>
                 </div>`).join("")}
             </div>`;
+      el.querySelector("#ra-wear-on").onchange = (e) => {
+        wearOn = e.target.value;
+      };
       el.querySelector("#ra-format").onchange = (e) => {
         format = e.target.value;
       };
@@ -1106,7 +1136,7 @@ ${summary}`);
           btn.textContent = action.startsWith("save") ? "Click again to overwrite" : "Click again";
           return;
         }
-        armed = null;
+        if (!(wearOn === "all" && (action === "import" || action === "wear"))) armed = null;
         if (action === "clip") {
           const target_ = people().find((c) => c.MemberNumber === targetId2) || Player;
           code = exportCharacter(target_, format);
@@ -1123,8 +1153,34 @@ ${summary}`);
           status = "Copied.";
         }
         if (action === "import" || action === "wear") {
-          const r = applyCode(action === "wear" ? data.outfits[target] : code, opts, opts.keepLocks);
-          status = `Applied ${r.added} item(s)` + (r.skipped ? `, skipped ${r.skipped} behind locks or duplicates.` : ".");
+          const source = action === "wear" ? data.outfits[target] : code;
+          if (wearOn === "all") {
+            const key = `all:${action}:${target ?? ""}`;
+            if (armed !== key) {
+              armed = key;
+              btn.textContent = "Click again for everyone";
+              return;
+            }
+            armed = null;
+            parseCode(source);
+            let done = 0;
+            let skipped = 0;
+            for (const c of people().filter((p) => p.MemberNumber !== Player.MemberNumber)) {
+              try {
+                applyCodeTo(c, source, opts);
+                done++;
+              } catch (err) {
+                skipped++;
+                logError("wearAll", err, { member: c.MemberNumber });
+              }
+            }
+            status = `Changed ${done} player(s), skipped ${skipped}.`;
+          } else {
+            const who = people().find((c) => String(c.MemberNumber) === wearOn);
+            if (!who) throw new Error("That player left the room.");
+            const r = applyCodeTo(who, source, opts);
+            status = `Applied ${r.added} item(s)` + (r.skipped ? `, skipped ${r.skipped}.` : ".");
+          }
         }
         if (action === "load") {
           code = data.outfits[target];
