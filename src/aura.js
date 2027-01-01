@@ -1,13 +1,19 @@
 import { config, logError, sendRoomAction } from "./core.js";
+import { saveData } from "./storage.js";
+import { openAsk, closeAsk } from "./ui/ask.js";
 
 let lastAppearance = null;
 let lastPose = [];
 let pendingTimer = null;
 let suppressAuraUntil = 0;
+let asking = null; // { attacker, retaliate } while a prompt is open
 
-export const isPending = () => pendingTimer !== null;
+export const isPending = () => pendingTimer !== null || asking !== null;
 
+// Taking a new baseline accepts whatever is being asked about
 export function snapshotCurrent() {
+    asking = null;
+    closeAsk();
     try {
         if (typeof ServerAppearanceBundle === "function") {
             lastAppearance = ServerAppearanceBundle(Player.Appearance);
@@ -86,10 +92,50 @@ function restoreGroups(groups) {
         .filter((i) => !groups.includes(resolveRawGroup(i)))
         .concat(restored);
     CharacterRefresh(Player, false);
-    ChatRoomCharacterUpdate(Player);
+    if (CurrentScreen === "ChatRoom") ChatRoomCharacterUpdate(Player);
+    else ServerPlayerAppearanceSync();
 }
 
-function applySelfRevertAndRetribution(attackerMemberNumber, retaliate) {
+function describeChanges(groups, after, poseChanged) {
+    const label = (i) => AssetGet(Player.AssetFamily, i.Group, i.Name)?.Description || i.Name;
+    const lines = groups.map((group) => {
+        const a = lastAppearance.find((i) => i.Group === group);
+        const b = after.find((i) => i.Group === group);
+        if (!a) return `+ ${label(b)}`;
+        if (!b) return `- ${label(a)}`;
+        return a.Name === b.Name ? `~ ${label(b)}` : `${label(a)} → ${label(b)}`;
+    });
+    if (poseChanged) lines.push("Pose changed");
+    return lines;
+}
+
+function ask(attackerMemberNumber, retaliate, lines) {
+    // Two different people: nobody gets the other's items back
+    const mixed = asking && asking.attacker !== attackerMemberNumber;
+    asking = { attacker: attackerMemberNumber, retaliate: retaliate && !mixed && (asking?.retaliate ?? true) };
+    const attacker = findTargetCharacter(attackerMemberNumber);
+    const answer = (choice) => {
+        const current = asking;
+        if (!current) return;
+        if (choice === "always" && typeof current.attacker === "number" && !config.whiteList.includes(current.attacker)) {
+            config.whiteList.push(current.attacker);
+            saveData();
+        }
+        if (choice === "accept" || choice === "always") return snapshotCurrent();
+        asking = null;
+        closeAsk();
+        // No retribution when the timer runs out: you may just be away
+        applySelfRevertAndRetribution(current.attacker, choice === "undo" && current.retaliate, true);
+    };
+    openAsk({
+        who: attacker ? getNicknameSafe(attacker) : "Someone",
+        lines,
+        canAlways: typeof attackerMemberNumber === "number",
+        answer
+    });
+}
+
+function applySelfRevertAndRetribution(attackerMemberNumber, retaliate, decided = false) {
     try {
         if (Date.now() < suppressAuraUntil) {
             snapshotCurrent();
@@ -100,7 +146,7 @@ function applySelfRevertAndRetribution(attackerMemberNumber, retaliate) {
             return;
         }
         if (typeof attackerMemberNumber === "number" && config.whiteList.includes(attackerMemberNumber)) {
-            snapshotCurrent();
+            if (!asking) snapshotCurrent(); // an open prompt still needs its answer
             return;
         }
 
@@ -111,6 +157,11 @@ function applySelfRevertAndRetribution(attackerMemberNumber, retaliate) {
         const poseChanged = config.triggers.pose && JSON.stringify(lastPose) !== JSON.stringify(currentPose);
         if (!changedGroups.length && !poseChanged) {
             snapshotCurrent();
+            return;
+        }
+
+        if (config.askBeforeKeeping && !decided) {
+            ask(attackerMemberNumber, retaliate, describeChanges(changedGroups, currentAppearance, poseChanged));
             return;
         }
 

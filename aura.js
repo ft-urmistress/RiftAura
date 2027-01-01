@@ -192,11 +192,12 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.6.2";
+  var VERSION = "2.7.0";
   var config = {
     enabled: true,
     retribution: true,
     restraintsOnly: true,
+    askBeforeKeeping: false,
     delayMs: 150,
     whiteList: [],
     triggers: { clothes: true, items: true, pose: true, magic: false, scripts: false },
@@ -256,13 +257,85 @@ One of mods you are using is using an old version of SDK. It will work for now b
     });
   }
 
+  // src/storage.js
+  var KEY = "RiftAura";
+  var MAX_CHARS = 6e4;
+  var data = { outfits: {} };
+  var loadFailed = false;
+  function loadData() {
+    const raw = Player.ExtensionSettings?.[KEY];
+    if (!raw) return;
+    try {
+      const saved = JSON.parse(LZString.decompressFromBase64(raw));
+      Object.assign(config, saved.config);
+      data.outfits = saved.outfits || {};
+    } catch (err) {
+      loadFailed = true;
+      logError("loadData", err);
+    }
+  }
+  function saveData() {
+    if (loadFailed) return false;
+    const packed = LZString.compressToBase64(JSON.stringify({ config, outfits: data.outfits }));
+    if (packed.length > MAX_CHARS) return false;
+    Player.ExtensionSettings[KEY] = packed;
+    ServerPlayerExtensionSettingsSync(KEY);
+    return true;
+  }
+
+  // src/ui/ask.js
+  var SECONDS = 30;
+  var box = null;
+  var timer = null;
+  function closeAsk() {
+    clearInterval(timer);
+    box?.remove();
+    box = null;
+  }
+  function openAsk({ who, lines, canAlways, answer }) {
+    closeAsk();
+    box = document.createElement("div");
+    box.style.cssText = "position:fixed;left:50%;top:12px;transform:translateX(-50%);z-index:100001;width:300px;max-width:94vw;max-height:94vh;overflow:auto;background:#0f172a;color:#e5e7eb;border:1px solid #f59e0b;border-radius:10px;padding:10px;font:13px/1.4 sans-serif;box-sizing:border-box;";
+    const button = (choice, label2, color) => `<button type="button" data-choice="${choice}" style="padding:6px 10px;margin:4px 4px 0 0;border:0;border-radius:5px;color:#fff;background:${color};cursor:pointer">${label2}</button>`;
+    box.innerHTML = `<div><b>${escapeHtml(who)}</b> changed your look:</div>
+        ${lines.map((l) => `<div>${escapeHtml(l)}</div>`).join("")}
+        <canvas width="175" height="350"></canvas>
+        <div>Undo in <span data-left>${SECONDS}</span>s</div>
+        ${button("accept", "Accept", "#16a34a")}${button("undo", "Undo", "#991b1b")}
+        ${canAlways ? button("always", "Always allow", "#334155") : ""}`;
+    document.body.appendChild(box);
+    box.querySelectorAll("[data-choice]").forEach((b) => {
+      b.onclick = () => answer(b.dataset.choice);
+    });
+    const canvas = box.querySelector("canvas");
+    canvas.style.cssText = "display:block!important;position:static!important;transform:none!important;margin:6px auto!important;width:175px!important;height:350px!important;pointer-events:none!important;";
+    const ctx = canvas.getContext("2d");
+    const ends = Date.now() + SECONDS * 1e3;
+    const tick = () => {
+      const left = Math.ceil((ends - Date.now()) / 1e3);
+      if (left <= 0) return answer("timeout");
+      box.querySelector("[data-left]").textContent = left;
+      try {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        DrawCharacter(Player, 0, 0, 0.35, false, ctx);
+      } catch (err) {
+        logError("askPreview", err);
+      }
+    };
+    timer = setInterval(tick, 500);
+    tick();
+  }
+
   // src/aura.js
   var lastAppearance = null;
   var lastPose = [];
   var pendingTimer = null;
   var suppressAuraUntil = 0;
-  var isPending = () => pendingTimer !== null;
+  var asking = null;
+  var isPending = () => pendingTimer !== null || asking !== null;
   function snapshotCurrent() {
+    asking = null;
+    closeAsk();
     try {
       if (typeof ServerAppearanceBundle === "function") {
         lastAppearance = ServerAppearanceBundle(Player.Appearance);
@@ -326,9 +399,45 @@ One of mods you are using is using an old version of SDK. It will work for now b
     const restored = lastAppearance.filter((i) => groups.includes(i.Group)).map((i) => ServerBundledItemToAppearanceItem(Player.AssetFamily, i)).filter(Boolean);
     Player.Appearance = Player.Appearance.filter((i) => !groups.includes(resolveRawGroup(i))).concat(restored);
     CharacterRefresh(Player, false);
-    ChatRoomCharacterUpdate(Player);
+    if (CurrentScreen === "ChatRoom") ChatRoomCharacterUpdate(Player);
+    else ServerPlayerAppearanceSync();
   }
-  function applySelfRevertAndRetribution(attackerMemberNumber, retaliate) {
+  function describeChanges(groups, after, poseChanged) {
+    const label2 = (i) => AssetGet(Player.AssetFamily, i.Group, i.Name)?.Description || i.Name;
+    const lines = groups.map((group) => {
+      const a = lastAppearance.find((i) => i.Group === group);
+      const b = after.find((i) => i.Group === group);
+      if (!a) return `+ ${label2(b)}`;
+      if (!b) return `- ${label2(a)}`;
+      return a.Name === b.Name ? `~ ${label2(b)}` : `${label2(a)} → ${label2(b)}`;
+    });
+    if (poseChanged) lines.push("Pose changed");
+    return lines;
+  }
+  function ask(attackerMemberNumber, retaliate, lines) {
+    const mixed = asking && asking.attacker !== attackerMemberNumber;
+    asking = { attacker: attackerMemberNumber, retaliate: retaliate && !mixed && (asking?.retaliate ?? true) };
+    const attacker = findTargetCharacter(attackerMemberNumber);
+    const answer = (choice) => {
+      const current = asking;
+      if (!current) return;
+      if (choice === "always" && typeof current.attacker === "number" && !config.whiteList.includes(current.attacker)) {
+        config.whiteList.push(current.attacker);
+        saveData();
+      }
+      if (choice === "accept" || choice === "always") return snapshotCurrent();
+      asking = null;
+      closeAsk();
+      applySelfRevertAndRetribution(current.attacker, choice === "undo" && current.retaliate, true);
+    };
+    openAsk({
+      who: attacker ? getNicknameSafe(attacker) : "Someone",
+      lines,
+      canAlways: typeof attackerMemberNumber === "number",
+      answer
+    });
+  }
+  function applySelfRevertAndRetribution(attackerMemberNumber, retaliate, decided = false) {
     try {
       if (Date.now() < suppressAuraUntil) {
         snapshotCurrent();
@@ -339,7 +448,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
         return;
       }
       if (typeof attackerMemberNumber === "number" && config.whiteList.includes(attackerMemberNumber)) {
-        snapshotCurrent();
+        if (!asking) snapshotCurrent();
         return;
       }
       const currentAppearance = ServerAppearanceBundle(Player.Appearance);
@@ -348,6 +457,10 @@ One of mods you are using is using an old version of SDK. It will work for now b
       const poseChanged = config.triggers.pose && JSON.stringify(lastPose) !== JSON.stringify(currentPose);
       if (!changedGroups.length && !poseChanged) {
         snapshotCurrent();
+        return;
+      }
+      if (config.askBeforeKeeping && !decided) {
+        ask(attackerMemberNumber, retaliate, describeChanges(changedGroups, currentAppearance, poseChanged));
         return;
       }
       const beforeSet = new Set(lastAppearance.map((i) => JSON.stringify(i)));
@@ -395,32 +508,6 @@ One of mods you are using is using an old version of SDK. It will work for now b
       pendingTimer = null;
       applySelfRevertAndRetribution(attackerMemberNumber, retaliate);
     }, Math.max(0, Number(config.delayMs) || 0));
-  }
-
-  // src/storage.js
-  var KEY = "RiftAura";
-  var MAX_CHARS = 6e4;
-  var data = { outfits: {} };
-  var loadFailed = false;
-  function loadData() {
-    const raw = Player.ExtensionSettings?.[KEY];
-    if (!raw) return;
-    try {
-      const saved = JSON.parse(LZString.decompressFromBase64(raw));
-      Object.assign(config, saved.config);
-      data.outfits = saved.outfits || {};
-    } catch (err) {
-      loadFailed = true;
-      logError("loadData", err);
-    }
-  }
-  function saveData() {
-    if (loadFailed) return false;
-    const packed = LZString.compressToBase64(JSON.stringify({ config, outfits: data.outfits }));
-    if (packed.length > MAX_CHARS) return false;
-    Player.ExtensionSettings[KEY] = packed;
-    ServerPlayerExtensionSettingsSync(KEY);
-    return true;
   }
 
   // src/commands.js
@@ -1095,38 +1182,38 @@ ${summary}`);
 
   // src/ui/preview.js
   var doll = null;
-  var timer = null;
-  var box = null;
+  var timer2 = null;
+  var box2 = null;
   var CANVAS_STYLE = "display:block!important;position:static!important;transform:none!important;margin:0!important;width:100%!important;height:auto!important;pointer-events:none!important;";
   function createBox() {
-    box = document.createElement("div");
-    box.style.cssText = "position:fixed;z-index:99998;border:1px solid #4b5563;border-radius:10px;background:#0f172a;padding:4px;box-sizing:border-box;";
-    box.innerHTML = `<div style="display:flex;justify-content:space-between;color:#e5e7eb;font:12px sans-serif">
+    box2 = document.createElement("div");
+    box2.style.cssText = "position:fixed;z-index:99998;border:1px solid #4b5563;border-radius:10px;background:#0f172a;padding:4px;box-sizing:border-box;";
+    box2.innerHTML = `<div style="display:flex;justify-content:space-between;color:#e5e7eb;font:12px sans-serif">
         <span>Preview</span><button type="button">X</button></div><canvas width="250" height="500"></canvas>`;
-    box.querySelector("canvas").style.cssText = CANVAS_STYLE;
-    box.querySelector("button").onclick = closePreview;
-    document.body.appendChild(box);
+    box2.querySelector("canvas").style.cssText = CANVAS_STYLE;
+    box2.querySelector("button").onclick = closePreview;
+    document.body.appendChild(box2);
   }
   function placeBox() {
     const panel = document.getElementById("chaos-aura-panel").getBoundingClientRect();
     const width = Math.round(Math.min(250, window.innerWidth * 0.35, (window.innerHeight - 40) / 2));
     let left = panel.left - width - 8;
     if (left < 0) left = panel.right + 8 + width <= window.innerWidth ? panel.right + 8 : 0;
-    const height = box.getBoundingClientRect().height || width * 2 + 30;
-    box.style.width = `${width}px`;
-    box.style.left = `${left}px`;
-    box.style.top = `${Math.max(0, Math.min(panel.top, window.innerHeight - height))}px`;
+    const height = box2.getBoundingClientRect().height || width * 2 + 30;
+    box2.style.width = `${width}px`;
+    box2.style.left = `${left}px`;
+    box2.style.top = `${Math.max(0, Math.min(panel.top, window.innerHeight - height))}px`;
   }
   function closePreview() {
-    clearInterval(timer);
-    timer = null;
+    clearInterval(timer2);
+    timer2 = null;
     if (doll) CharacterDelete(doll);
     doll = null;
-    box?.remove();
-    box = null;
+    box2?.remove();
+    box2 = null;
   }
   function showPreview(list2, target, code, scope) {
-    clearInterval(timer);
+    clearInterval(timer2);
     list2.innerHTML = "";
     if (!String(code).trim()) return closePreview();
     try {
@@ -1139,8 +1226,8 @@ ${summary}`);
         const names = items.map((i) => escapeHtml(i.Asset.Description || i.Asset.Name) + (key === "locks" ? ` (${escapeHtml(i.Property.LockedBy)})` : ""));
         return names.length ? `<div><b>${label2}:</b> ${names.join(", ")}</div>` : "";
       }).join("") || "Nothing in the selected categories.";
-      if (!box) createBox();
-      const canvas = box.querySelector("canvas");
+      if (!box2) createBox();
+      const canvas = box2.querySelector("canvas");
       const ctx = canvas.getContext("2d");
       const draw = () => {
         if (!list2.isConnected || list2.offsetParent === null) return closePreview();
@@ -1148,7 +1235,7 @@ ${summary}`);
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         DrawCharacter(doll, 0, 0, 0.5, false, ctx);
       };
-      timer = setInterval(draw, 300);
+      timer2 = setInterval(draw, 300);
       draw();
     } catch (err) {
       closePreview();
@@ -1171,7 +1258,7 @@ ${summary}`);
     let typing = null;
     function render() {
       const names = Object.keys(data.outfits).sort();
-      const box2 = (k, label2) => `<label><input type="checkbox" data-opt="${k}" ${opts[k] ? "checked" : ""}> ${label2}</label>`;
+      const box3 = (k, label2) => `<label><input type="checkbox" data-opt="${k}" ${opts[k] ? "checked" : ""}> ${label2}</label>`;
       const option = (value, label2, current) => `<option value="${value}" ${value === current ? "selected" : ""}>${escapeHtml(label2)}</option>`;
       el.innerHTML = `
             <div class="ca-card">
@@ -1186,7 +1273,7 @@ ${summary}`);
                 <div class="ca-row"><button class="ca-btn primary" data-act="clip" type="button">Copy to clipboard</button></div>
             </div>
             <div class="ca-card">
-                <div class="ca-grid">${[...CATEGORIES, ["locks", "Locks"]].map(([k, l]) => box2(k, l)).join("")}</div>
+                <div class="ca-grid">${[...CATEGORIES, ["locks", "Locks"]].map(([k, l]) => box3(k, l)).join("")}</div>
                 <textarea class="ca-panel-textarea" id="ra-code" rows="4" placeholder="Appearance code (works with BCX / wardrobe codes)">${escapeHtml(code)}</textarea>
                 <div class="ca-row">
                     <button class="ca-btn" data-act="export" type="button">Export current</button>
@@ -1357,7 +1444,7 @@ ${summary}`);
   function mountCheats(el) {
     let status = "";
     function render() {
-      const box2 = (key, label2) => `<label><input type="checkbox" data-cheat="${key}" ${config.cheats[key] ? "checked" : ""}> ${label2}</label>`;
+      const box3 = (key, label2) => `<label><input type="checkbox" data-cheat="${key}" ${config.cheats[key] ? "checked" : ""}> ${label2}</label>`;
       const rows = list === "reputation" ? Player.Reputation.map((r) => [r.Type, r.Value]) : Player.Skill.map((s) => [s.Type, s.Level]);
       el.innerHTML = `
             <div class="ca-card">
@@ -1365,10 +1452,10 @@ ${summary}`);
                 <div class="ca-row"><button class="ca-btn primary" id="ra-items" type="button">Get all items</button></div>
                 <div class="ca-muted">${escapeHtml(status)}</div>
             </div>
-            <div class="ca-card">${TOGGLES.map(([k, l]) => `<div class="ca-row">${box2(k, l)}</div>`).join("")}</div>
+            <div class="ca-card">${TOGGLES.map(([k, l]) => `<div class="ca-row">${box3(k, l)}</div>`).join("")}</div>
             <div class="ca-card">
                 <div class="ca-muted">Skip minigames</div>
-                ${MINIGAMES.map((m) => `<div class="ca-row">${box2(`skip${m}`, m)}</div>`).join("")}
+                ${MINIGAMES.map((m) => `<div class="ca-row">${box3(`skip${m}`, m)}</div>`).join("")}
             </div>
             <div class="ca-card">
                 <select class="ca-panel-input" id="ra-list">
@@ -1681,6 +1768,7 @@ ${summary}`);
                         <label><input type="checkbox" id="ca-enabled" ${config.enabled ? "checked" : ""}> Enabled</label>
                         <label><input type="checkbox" id="ca-retrib" ${config.retribution ? "checked" : ""}> Retribution</label>
                     </div>
+                    <div class="ca-row"><label><input type="checkbox" id="ca-ask" ${config.askBeforeKeeping ? "checked" : ""}> Ask before keeping (30s, then undo)</label></div>
                     <strong>Triggers:</strong>
                     ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"], ["scripts", "Scripts from others"]].map(([k, l]) => `<div class="ca-row"><label><input type="checkbox" data-trigger="${k}" ${config.triggers[k] ? "checked" : ""}> ${l}</label></div>`).join("")}
                     <div class="ca-row">
@@ -1704,6 +1792,11 @@ ${summary}`);
       };
       document.getElementById("ca-retrib").onchange = (e) => {
         config.retribution = e.target.checked;
+        saveData();
+      };
+      document.getElementById("ca-ask").onchange = (e) => {
+        config.askBeforeKeeping = e.target.checked;
+        snapshotCurrent();
         saveData();
       };
       document.getElementById("ca-restraints").onchange = (e) => {
@@ -1851,9 +1944,9 @@ ${summary}`);
   }
   if (!window.__riftAuraLoaded) {
     window.__riftAuraLoaded = true;
-    const timer2 = setInterval(() => {
+    const timer3 = setInterval(() => {
       if (typeof Player === "undefined" || !Player?.MemberNumber || !Player.ExtensionSettings) return;
-      clearInterval(timer2);
+      clearInterval(timer3);
       try {
         start();
       } catch (err) {
