@@ -40,7 +40,6 @@ export function mountWardrobe(el) {
                     <button class="ca-btn" data-act="copy" type="button">Copy</button>
                     <button class="ca-btn primary" data-act="import" type="button">Import & wear</button>
                 </div>
-                <canvas id="ra-preview" width="250" height="500" style="display:block;margin:8px auto;max-width:100%"></canvas>
                 <div class="ca-muted" id="ra-preview-list"></div>
                 <label>Wear on
                     <select class="ca-panel-input" id="ra-wear-on">
@@ -70,7 +69,7 @@ export function mountWardrobe(el) {
                 </div>`).join("")}
             </div>`;
 
-        const preview = () => showPreview(el.querySelector("#ra-preview"), el.querySelector("#ra-preview-list"),
+        const preview = () => showPreview(el.querySelector("#ra-preview-list"),
             people().find((c) => String(c.MemberNumber) === wearOn) || Player, code, opts);
         el.querySelector("#ra-wear-on").onchange = (e) => { wearOn = e.target.value; preview(); };
         el.querySelector("#ra-format").onchange = (e) => { format = e.target.value; };

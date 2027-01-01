@@ -6,12 +6,13 @@ import { mountWardrobe } from "./wardrobe.js";
 import { mountCheats } from "./cheats.js";
 import { mountHistory } from "./history.js";
 import { mountRoom } from "./room.js";
+import { makeDraggable } from "./drag.js";
 
 export function mountPanel() {
     const style = document.createElement("style");
         style.textContent = `
             #chaos-aura-toggle {
-                position: fixed; right: 16px; bottom: 16px; z-index: 99999;
+                position: fixed; right: 16px; bottom: 16px; z-index: 100000;
                 padding: 8px 12px; border-radius: 8px; border: 1px solid #6b7280;
                 background: #111827; color: #f9fafb; font: 600 12px/1.2 sans-serif; cursor: pointer;
             }
@@ -170,10 +171,10 @@ export function mountPanel() {
     }
     let current = "restraints";
     for (const [id] of tabs) $(`ca-tab-${id}-btn`).onclick = () => { current = id; show(id); };
-    $("chaos-aura-toggle").onclick = () => {
+    makeDraggable($("chaos-aura-toggle"), () => {
         panel.classList.toggle("open");
         if (panel.classList.contains("open")) show(current);
-    };
+    });
     closeBtn.onclick = () => panel.classList.remove("open");
 
         let dragOffset = null;
