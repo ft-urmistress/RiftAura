@@ -1,5 +1,6 @@
 import { logError, escapeHtml } from "../core.js";
-import { exportCode, applyCodeTo, canDress, parseCode, exportCharacter } from "../appearance.js";
+import { exportCode, applyCodeTo, canDress, parseCode, exportCharacter, CATEGORIES } from "../appearance.js";
+import { showPreview } from "./preview.js";
 import { data, saveData } from "../storage.js";
 
 export function mountWardrobe(el) {
@@ -12,7 +13,8 @@ export function mountWardrobe(el) {
     let targetId = Player.MemberNumber;
 
     const people = () => (CurrentScreen === "ChatRoom" ? ChatRoomCharacter : [Player]);
-    const opts = { clothes: true, restraints: true, keepLocks: false };
+    const opts = { clothes: true, cosplay: true, body: false, restraints: true, collar: true, piercing: true, locks: false };
+    let typing = null;
 
     function render() {
         const names = Object.keys(data.outfits).sort();
@@ -31,13 +33,15 @@ export function mountWardrobe(el) {
                 <div class="ca-row"><button class="ca-btn primary" data-act="clip" type="button">Copy to clipboard</button></div>
             </div>
             <div class="ca-card">
-                <div class="ca-row">${box("clothes", "Clothes")}${box("restraints", "Restraints & items")}${box("keepLocks", "Apply locks")}</div>
+                <div class="ca-grid">${[...CATEGORIES, ["locks", "Locks"]].map(([k, l]) => box(k, l)).join("")}</div>
                 <textarea class="ca-panel-textarea" id="ra-code" rows="4" placeholder="Appearance code (works with BCX / wardrobe codes)">${escapeHtml(code)}</textarea>
                 <div class="ca-row">
                     <button class="ca-btn" data-act="export" type="button">Export current</button>
                     <button class="ca-btn" data-act="copy" type="button">Copy</button>
                     <button class="ca-btn primary" data-act="import" type="button">Import & wear</button>
                 </div>
+                <canvas id="ra-preview" width="250" height="500" style="display:block;margin:8px auto;max-width:100%"></canvas>
+                <div class="ca-muted" id="ra-preview-list"></div>
                 <label>Wear on
                     <select class="ca-panel-input" id="ra-wear-on">
                         ${option(String(Player.MemberNumber), "Me", wearOn)}
@@ -57,7 +61,7 @@ export function mountWardrobe(el) {
                     <button class="ca-btn primary" data-act="save" type="button">Save code</button>
                     <button class="ca-btn" data-act="save-worn" type="button">Save what I'm wearing</button>
                 </div>
-                <div class="ca-muted">Saved outfits (${names.length}). "Wear" uses the checkboxes.</div>
+                <div class="ca-muted">Saved outfits (${names.length}). "Code" previews it; "Wear" uses the checkboxes.</div>
                 ${names.map((n) => `<div class="ca-row">
                     <span style="flex:1">${escapeHtml(n)}</span>
                     <button class="ca-btn primary" data-act="wear" data-name="${escapeHtml(n)}" type="button">Wear</button>
@@ -66,14 +70,21 @@ export function mountWardrobe(el) {
                 </div>`).join("")}
             </div>`;
 
-        el.querySelector("#ra-wear-on").onchange = (e) => { wearOn = e.target.value; };
+        const preview = () => showPreview(el.querySelector("#ra-preview"), el.querySelector("#ra-preview-list"),
+            people().find((c) => String(c.MemberNumber) === wearOn) || Player, code, opts);
+        el.querySelector("#ra-wear-on").onchange = (e) => { wearOn = e.target.value; preview(); };
         el.querySelector("#ra-format").onchange = (e) => { format = e.target.value; };
         el.querySelector("#ra-target").onchange = (e) => { targetId = Number(e.target.value); };
         el.querySelector("#ra-save-code").oninput = (e) => { saveCode = e.target.value; };
-        el.querySelector("#ra-code").oninput = (e) => { code = e.target.value; };
+        el.querySelector("#ra-code").oninput = (e) => {
+            code = e.target.value;
+            clearTimeout(typing);
+            typing = setTimeout(preview, 400);
+        };
         el.querySelector("#ra-name").oninput = (e) => { name = e.target.value; };
-        el.querySelectorAll("[data-opt]").forEach((c) => { c.onchange = () => { opts[c.dataset.opt] = c.checked; }; });
+        el.querySelectorAll("[data-opt]").forEach((c) => { c.onchange = () => { opts[c.dataset.opt] = c.checked; preview(); }; });
         el.querySelectorAll("[data-act]").forEach((b) => { b.onclick = () => act(b); });
+        preview();
     }
 
     // Keeps the old value if the account write is refused

@@ -1,4 +1,4 @@
-import { config, logError } from "./core.js";
+import { config, logError, sendRoomAction } from "./core.js";
 
 let lastAppearance = null;
 let lastPose = [];
@@ -26,15 +26,6 @@ export function pauseAuraGuard(ms = 800) {
     }
 }
 
-function sendRoomAction(text) {
-    if (typeof ServerSend === "function") {
-        ServerSend("ChatRoomChat", {
-            Content: text,
-            Type: "Action",
-            Dictionary: [{ Text: text }]
-        });
-    }
-}
 
 function findTargetCharacter(memberNumber) {
     if (typeof memberNumber !== "number") return null;

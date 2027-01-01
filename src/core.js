@@ -1,4 +1,4 @@
-export const VERSION = "2.5.2";
+export const VERSION = "2.6.1";
 export const config = { enabled: true, retribution: true, restraintsOnly: true, delayMs: 150, whiteList: [],
     triggers: { clothes: true, items: true, pose: true, magic: false, scripts: false }, cheats: {} };
 export const errorLogs = [];
@@ -40,4 +40,15 @@ export function parseDate(text) {
     const h = (Number(hour) % 12) + (half.toLowerCase() === "p" ? 12 : 0);
     const d = new Date(Number(year), month, Number(day), h, Number(minute), Number(second), Number(ms.padEnd(3, "0")));
     return d.getMonth() === month && d.getDate() === Number(day) ? d.getTime() : null;
+}
+
+// The game looks Content up in Interface.csv; the dictionary swaps that "missing text" line for ours.
+// It travels with the message, so players without the addon see the same text.
+export function sendRoomAction(text) {
+    const key = "RiftAura_Action";
+    ServerSend("ChatRoomChat", {
+        Type: "Action",
+        Content: key,
+        Dictionary: [{ Tag: `MISSING TEXT IN "Interface.csv": ${key}`, Text: text }]
+    });
 }

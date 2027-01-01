@@ -1,5 +1,5 @@
 import bcModSdk from "bondage-club-mod-sdk";
-import { config, logError } from "./core.js";
+import { config, logError, sendRoomAction } from "./core.js";
 
 // Blocks harmful LSCG spells aimed at you. Runs before LSCG sees the message.
 export function handleSpell(data) {
@@ -15,12 +15,11 @@ export function handleSpell(data) {
 
         const caster = ChatRoomCharacter.find((c) => c.MemberNumber === sender);
         if (!caster) return false;
-        const say = (text) => ServerSend("ChatRoomChat", { Type: "Action", Content: text, Dictionary: [{ Tag: text, Text: text }] });
-        say(`${CharacterNickname(caster)}'s spell ${spell.Name} fizzles against ${CharacterNickname(Player)}'s aura.`);
+        sendRoomAction(`${CharacterNickname(caster)}'s spell ${spell.Name} fizzles against ${CharacterNickname(Player)}'s aura.`);
 
         const version = bcModSdk.getModsInfo().find((m) => m.name === "LSCG")?.version;
         if (config.retribution && version && ServerChatRoomGetAllowItem(Player, caster)) {
-            say(`The spell ${spell.Name} bounces back at ${CharacterNickname(caster)}.`);
+            sendRoomAction(`The spell ${spell.Name} bounces back at ${CharacterNickname(caster)}.`);
             ServerSend("ChatRoomChat", {
                 Type: "Hidden",
                 Content: "LSCGMsg",
