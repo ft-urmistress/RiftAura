@@ -6,7 +6,21 @@ const LOCK_KEYS = ["LockedBy", "LockMemberNumber", "LockMemberName", "Combinatio
 
 export const isItemGroup = (item) => resolveRawGroup(item).startsWith("Item");
 export const isClothing = (item) => item.Asset.Group.Category === "Appearance" && item.Asset.Group.Clothing;
-const inScope = (item, scope) => (scope.clothes && isClothing(item)) || (scope.restraints && isItemGroup(item));
+export const CATEGORIES = [["clothes", "Clothes"], ["cosplay", "Cosplay"], ["body", "Body"], ["restraints", "Restraints & items"],
+    ["collar", "Collar"], ["piercing", "Piercings"]];
+
+export function categoryOf(item) {
+    const group = resolveRawGroup(item);
+    if (group === "ItemScript") return null;
+    if (group.startsWith("ItemNeck")) return "collar";
+    if (group === "ItemNose" || group.endsWith("Piercings")) return "piercing";
+    if (group.startsWith("Item")) return "restraints";
+    if (item.Asset.Group.Category !== "Appearance") return null;
+    if (!item.Asset.Group.Clothing) return "body";
+    return item.Asset.Group.BodyCosplay || item.Asset.BodyCosplay ? "cosplay" : "clothes";
+}
+
+const inScope = (item, scope) => Boolean(scope[categoryOf(item)]);
 export const isLocked = (item) => Boolean(item?.Property?.LockedBy);
 
 function commit() {
@@ -33,7 +47,8 @@ export function removeAllRestraints(includeLocked = false) {
 
 // Same format as the BC wardrobe and BCX: LZString base64 of an item bundle array
 export function exportCode(scope) {
-    const bundle = ServerAppearanceBundle(Player.Appearance.filter((i) => inScope(i, scope)));
+    let bundle = ServerAppearanceBundle(Player.Appearance.filter((i) => inScope(i, scope)));
+    if (!scope.locks) bundle = bundle.map(stripLock);
     return LZString.compressToBase64(JSON.stringify(bundle));
 }
 
@@ -89,21 +104,31 @@ function stripLock(bundleItem) {
     return copy;
 }
 
-// Replaces the chosen categories with the code's contents. Body and currently locked items are left alone.
-export function applyCode(code, scope, keepLocks = false) {
+// What the target would look like after the code. Used by both the preview and wearing it.
+export function planCode(target, code, scope) {
+    const self = target.MemberNumber === Player.MemberNumber;
+    const allowed = { ...scope };
+    if (!self) {
+        allowed.locks = false; // never add locks to other people
+        if (!(Player.CanChangeClothesOn?.(target) ?? true)) allowed.clothes = allowed.cosplay = false;
+        if (target.OnlineSharedSettings?.BlockBodyCosplay) allowed.cosplay = false;
+        if (!target.OnlineSharedSettings?.AllowFullWardrobeAccess) allowed.body = false;
+    }
+    const blocked = (i) => !self && isItemGroup(i) && InventoryBlockedOrLimited(target, i);
+
     const incoming = parseCode(code)
-        .map((b) => ServerBundledItemToAppearanceItem(Player.AssetFamily, keepLocks ? b : stripLock(b)))
-        .filter((i) => i && inScope(i, scope));
-    if (!incoming.length) throw new Error("The code has nothing for the selected categories.");
+        .map((b) => ServerBundledItemToAppearanceItem(target.AssetFamily, allowed.locks ? b : stripLock(b)))
+        .filter((i) => i && inScope(i, allowed));
+    const provided = new Set(incoming.map(resolveRawGroup));
 
-    const kept = Player.Appearance.filter((i) => !inScope(i, scope) || isLocked(i));
+    const kept = target.Appearance.filter((i) => {
+        if (!inScope(i, allowed) || isLocked(i) || blocked(i)) return true;
+        // Body parts are only swapped, never removed
+        return categoryOf(i) === "body" && !provided.has(resolveRawGroup(i));
+    });
     const used = new Set(kept.map(resolveRawGroup));
-    const added = incoming.filter((i) => !used.has(resolveRawGroup(i)));
-
-    pauseAuraGuard(1500);
-    Player.Appearance = kept.concat(added);
-    commit();
-    return { added: added.length, skipped: incoming.length - added.length };
+    const added = incoming.filter((i) => !used.has(resolveRawGroup(i)) && !blocked(i));
+    return { result: kept.concat(added), incoming, added: added.length, skipped: incoming.length - added.length };
 }
 
 export function canDress(target) {
@@ -112,27 +137,22 @@ export function canDress(target) {
         && !target.HasOnBlacklist?.(Player) && !target.HasOnGhostlist?.(Player);
 }
 
-// Like applyCode, for someone else: their permissions, locks and blocked items are respected, and no locks are added
+// Your own locked items stay; other players' permissions, locks and blocked items are respected
 export function applyCodeTo(target, code, scope) {
-    if (target.MemberNumber === Player.MemberNumber) return applyCode(code, scope, scope.keepLocks);
-    if (!canDress(target)) throw new Error("You don't have permission to change this player.");
-    const clothesAllowed = Player.CanChangeClothesOn?.(target) ?? true;
-    const allowed = { clothes: scope.clothes && clothesAllowed, restraints: scope.restraints };
+    const self = target.MemberNumber === Player.MemberNumber;
+    if (!self && !canDress(target)) throw new Error("You don't have permission to change this player.");
+    const plan = planCode(target, code, scope);
+    if (!plan.incoming.length) throw new Error("The code has nothing for the selected categories.");
 
-    const incoming = parseCode(code)
-        .map((b) => ServerBundledItemToAppearanceItem(target.AssetFamily, stripLock(b)))
-        .filter((i) => i && inScope(i, allowed));
-    if (!incoming.length) throw new Error("Nothing in the code can be put on this player.");
-
-    const kept = target.Appearance.filter((i) => !inScope(i, allowed) || isLocked(i)
-        || (isItemGroup(i) && InventoryBlockedOrLimited(target, i)));
-    const used = new Set(kept.map(resolveRawGroup));
-    const added = incoming.filter((i) => !used.has(resolveRawGroup(i))
-        && !(isItemGroup(i) && InventoryBlockedOrLimited(target, i)));
-
-    target.Appearance = kept.concat(added);
-    CharacterRefresh(target, false);
-    ChatRoomCharacterUpdate(target);
-    record(target, Player.MemberNumber);
-    return { added: added.length, skipped: incoming.length - added.length };
+    if (self) {
+        pauseAuraGuard(1500);
+        Player.Appearance = plan.result;
+        commit();
+    } else {
+        target.Appearance = plan.result;
+        CharacterRefresh(target, false);
+        ChatRoomCharacterUpdate(target);
+        record(target, Player.MemberNumber);
+    }
+    return { added: plan.added, skipped: plan.skipped };
 }

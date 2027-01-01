@@ -192,7 +192,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.5.2";
+  var VERSION = "2.6.1";
   var config = {
     enabled: true,
     retribution: true,
@@ -247,6 +247,14 @@ One of mods you are using is using an old version of SDK. It will work for now b
     const d = new Date(Number(year), month, Number(day), h, Number(minute), Number(second), Number(ms.padEnd(3, "0")));
     return d.getMonth() === month && d.getDate() === Number(day) ? d.getTime() : null;
   }
+  function sendRoomAction(text) {
+    const key = "RiftAura_Action";
+    ServerSend("ChatRoomChat", {
+      Type: "Action",
+      Content: key,
+      Dictionary: [{ Tag: `MISSING TEXT IN "Interface.csv": ${key}`, Text: text }]
+    });
+  }
 
   // src/aura.js
   var lastAppearance = null;
@@ -269,15 +277,6 @@ One of mods you are using is using an old version of SDK. It will work for now b
     if (pendingTimer !== null) {
       clearTimeout(pendingTimer);
       pendingTimer = null;
-    }
-  }
-  function sendRoomAction(text) {
-    if (typeof ServerSend === "function") {
-      ServerSend("ChatRoomChat", {
-        Content: text,
-        Type: "Action",
-        Dictionary: [{ Text: text }]
-      });
     }
   }
   function findTargetCharacter(memberNumber) {
@@ -525,11 +524,10 @@ ${summary}`);
       if (magic?.SpellIsBeneficial?.(spell)) return false;
       const caster = ChatRoomCharacter.find((c) => c.MemberNumber === sender);
       if (!caster) return false;
-      const say = (text) => ServerSend("ChatRoomChat", { Type: "Action", Content: text, Dictionary: [{ Tag: text, Text: text }] });
-      say(`${CharacterNickname(caster)}'s spell ${spell.Name} fizzles against ${CharacterNickname(Player)}'s aura.`);
+      sendRoomAction(`${CharacterNickname(caster)}'s spell ${spell.Name} fizzles against ${CharacterNickname(Player)}'s aura.`);
       const version = import_bondage_club_mod_sdk.default.getModsInfo().find((m) => m.name === "LSCG")?.version;
       if (config.retribution && version && ServerChatRoomGetAllowItem(Player, caster)) {
-        say(`The spell ${spell.Name} bounces back at ${CharacterNickname(caster)}.`);
+        sendRoomAction(`The spell ${spell.Name} bounces back at ${CharacterNickname(caster)}.`);
         ServerSend("ChatRoomChat", {
           Type: "Hidden",
           Content: "LSCGMsg",
@@ -785,7 +783,25 @@ ${summary}`);
   ];
   var isItemGroup = (item) => resolveRawGroup(item).startsWith("Item");
   var isClothing = (item) => item.Asset.Group.Category === "Appearance" && item.Asset.Group.Clothing;
-  var inScope = (item, scope) => scope.clothes && isClothing(item) || scope.restraints && isItemGroup(item);
+  var CATEGORIES = [
+    ["clothes", "Clothes"],
+    ["cosplay", "Cosplay"],
+    ["body", "Body"],
+    ["restraints", "Restraints & items"],
+    ["collar", "Collar"],
+    ["piercing", "Piercings"]
+  ];
+  function categoryOf(item) {
+    const group = resolveRawGroup(item);
+    if (group === "ItemScript") return null;
+    if (group.startsWith("ItemNeck")) return "collar";
+    if (group === "ItemNose" || group.endsWith("Piercings")) return "piercing";
+    if (group.startsWith("Item")) return "restraints";
+    if (item.Asset.Group.Category !== "Appearance") return null;
+    if (!item.Asset.Group.Clothing) return "body";
+    return item.Asset.Group.BodyCosplay || item.Asset.BodyCosplay ? "cosplay" : "clothes";
+  }
+  var inScope = (item, scope) => Boolean(scope[categoryOf(item)]);
   var isLocked = (item) => Boolean(item?.Property?.LockedBy);
   function commit() {
     CharacterRefresh(Player, false);
@@ -806,7 +822,8 @@ ${summary}`);
     return removeItems(Player.Appearance.filter((i) => i.Asset.IsRestraint).map(resolveRawGroup), includeLocked);
   }
   function exportCode(scope) {
-    const bundle = ServerAppearanceBundle(Player.Appearance.filter((i) => inScope(i, scope)));
+    let bundle = ServerAppearanceBundle(Player.Appearance.filter((i) => inScope(i, scope)));
+    if (!scope.locks) bundle = bundle.map(stripLock);
     return LZString.compressToBase64(JSON.stringify(bundle));
   }
   var FORMATS = {
@@ -855,35 +872,45 @@ ${summary}`);
     }
     return copy;
   }
-  function applyCode(code, scope, keepLocks = false) {
-    const incoming = parseCode(code).map((b) => ServerBundledItemToAppearanceItem(Player.AssetFamily, keepLocks ? b : stripLock(b))).filter((i) => i && inScope(i, scope));
-    if (!incoming.length) throw new Error("The code has nothing for the selected categories.");
-    const kept = Player.Appearance.filter((i) => !inScope(i, scope) || isLocked(i));
+  function planCode(target, code, scope) {
+    const self = target.MemberNumber === Player.MemberNumber;
+    const allowed = { ...scope };
+    if (!self) {
+      allowed.locks = false;
+      if (!(Player.CanChangeClothesOn?.(target) ?? true)) allowed.clothes = allowed.cosplay = false;
+      if (target.OnlineSharedSettings?.BlockBodyCosplay) allowed.cosplay = false;
+      if (!target.OnlineSharedSettings?.AllowFullWardrobeAccess) allowed.body = false;
+    }
+    const blocked = (i) => !self && isItemGroup(i) && InventoryBlockedOrLimited(target, i);
+    const incoming = parseCode(code).map((b) => ServerBundledItemToAppearanceItem(target.AssetFamily, allowed.locks ? b : stripLock(b))).filter((i) => i && inScope(i, allowed));
+    const provided = new Set(incoming.map(resolveRawGroup));
+    const kept = target.Appearance.filter((i) => {
+      if (!inScope(i, allowed) || isLocked(i) || blocked(i)) return true;
+      return categoryOf(i) === "body" && !provided.has(resolveRawGroup(i));
+    });
     const used = new Set(kept.map(resolveRawGroup));
-    const added = incoming.filter((i) => !used.has(resolveRawGroup(i)));
-    pauseAuraGuard(1500);
-    Player.Appearance = kept.concat(added);
-    commit();
-    return { added: added.length, skipped: incoming.length - added.length };
+    const added = incoming.filter((i) => !used.has(resolveRawGroup(i)) && !blocked(i));
+    return { result: kept.concat(added), incoming, added: added.length, skipped: incoming.length - added.length };
   }
   function canDress(target) {
     return CurrentScreen === "ChatRoom" && ChatRoomCharacter.includes(target) && Player.CanInteract() && ServerChatRoomGetAllowItem(Player, target) && !target.HasOnBlacklist?.(Player) && !target.HasOnGhostlist?.(Player);
   }
   function applyCodeTo(target, code, scope) {
-    if (target.MemberNumber === Player.MemberNumber) return applyCode(code, scope, scope.keepLocks);
-    if (!canDress(target)) throw new Error("You don't have permission to change this player.");
-    const clothesAllowed = Player.CanChangeClothesOn?.(target) ?? true;
-    const allowed = { clothes: scope.clothes && clothesAllowed, restraints: scope.restraints };
-    const incoming = parseCode(code).map((b) => ServerBundledItemToAppearanceItem(target.AssetFamily, stripLock(b))).filter((i) => i && inScope(i, allowed));
-    if (!incoming.length) throw new Error("Nothing in the code can be put on this player.");
-    const kept = target.Appearance.filter((i) => !inScope(i, allowed) || isLocked(i) || isItemGroup(i) && InventoryBlockedOrLimited(target, i));
-    const used = new Set(kept.map(resolveRawGroup));
-    const added = incoming.filter((i) => !used.has(resolveRawGroup(i)) && !(isItemGroup(i) && InventoryBlockedOrLimited(target, i)));
-    target.Appearance = kept.concat(added);
-    CharacterRefresh(target, false);
-    ChatRoomCharacterUpdate(target);
-    record(target, Player.MemberNumber);
-    return { added: added.length, skipped: incoming.length - added.length };
+    const self = target.MemberNumber === Player.MemberNumber;
+    if (!self && !canDress(target)) throw new Error("You don't have permission to change this player.");
+    const plan = planCode(target, code, scope);
+    if (!plan.incoming.length) throw new Error("The code has nothing for the selected categories.");
+    if (self) {
+      pauseAuraGuard(1500);
+      Player.Appearance = plan.result;
+      commit();
+    } else {
+      target.Appearance = plan.result;
+      CharacterRefresh(target, false);
+      ChatRoomCharacterUpdate(target);
+      record(target, Player.MemberNumber);
+    }
+    return { added: plan.added, skipped: plan.skipped };
   }
 
   // src/ui/editor.js
@@ -1066,6 +1093,44 @@ ${summary}`);
     };
   }
 
+  // src/ui/preview.js
+  var doll = null;
+  var timer = null;
+  function closePreview() {
+    clearInterval(timer);
+    timer = null;
+    if (doll) CharacterDelete(doll);
+    doll = null;
+  }
+  function showPreview(canvas, list2, target, code, scope) {
+    clearInterval(timer);
+    const ctx = canvas.getContext("2d");
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    list2.innerHTML = "";
+    if (!String(code).trim()) return closePreview();
+    try {
+      const plan = planCode(target, code, scope);
+      doll = doll ?? CharacterLoadSimple("RiftAuraPreview");
+      doll.Appearance = plan.result.map((i) => ({ ...i, Property: i.Property ? structuredClone(i.Property) : void 0 }));
+      CharacterRefresh(doll, false);
+      list2.innerHTML = [...CATEGORIES, ["locks", "Locks"]].map(([key, label2]) => {
+        const items = plan.incoming.filter((i) => key === "locks" ? isLocked(i) : categoryOf(i) === key);
+        const names = items.map((i) => escapeHtml(i.Asset.Description || i.Asset.Name) + (key === "locks" ? ` (${escapeHtml(i.Property.LockedBy)})` : ""));
+        return names.length ? `<div><b>${label2}:</b> ${names.join(", ")}</div>` : "";
+      }).join("") || "Nothing in the selected categories.";
+      const draw = () => {
+        if (!canvas.isConnected || canvas.offsetParent === null) return closePreview();
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        DrawCharacter(doll, 0, 0, 0.5, false, ctx);
+      };
+      timer = setInterval(draw, 300);
+      draw();
+    } catch (err) {
+      list2.textContent = err.message;
+      logError("preview", err);
+    }
+  }
+
   // src/ui/wardrobe.js
   function mountWardrobe(el) {
     let status = "";
@@ -1076,7 +1141,8 @@ ${summary}`);
     let wearOn = String(Player.MemberNumber);
     let targetId2 = Player.MemberNumber;
     const people = () => CurrentScreen === "ChatRoom" ? ChatRoomCharacter : [Player];
-    const opts = { clothes: true, restraints: true, keepLocks: false };
+    const opts = { clothes: true, cosplay: true, body: false, restraints: true, collar: true, piercing: true, locks: false };
+    let typing = null;
     function render() {
       const names = Object.keys(data.outfits).sort();
       const box = (k, label2) => `<label><input type="checkbox" data-opt="${k}" ${opts[k] ? "checked" : ""}> ${label2}</label>`;
@@ -1094,13 +1160,15 @@ ${summary}`);
                 <div class="ca-row"><button class="ca-btn primary" data-act="clip" type="button">Copy to clipboard</button></div>
             </div>
             <div class="ca-card">
-                <div class="ca-row">${box("clothes", "Clothes")}${box("restraints", "Restraints & items")}${box("keepLocks", "Apply locks")}</div>
+                <div class="ca-grid">${[...CATEGORIES, ["locks", "Locks"]].map(([k, l]) => box(k, l)).join("")}</div>
                 <textarea class="ca-panel-textarea" id="ra-code" rows="4" placeholder="Appearance code (works with BCX / wardrobe codes)">${escapeHtml(code)}</textarea>
                 <div class="ca-row">
                     <button class="ca-btn" data-act="export" type="button">Export current</button>
                     <button class="ca-btn" data-act="copy" type="button">Copy</button>
                     <button class="ca-btn primary" data-act="import" type="button">Import & wear</button>
                 </div>
+                <canvas id="ra-preview" width="250" height="500" style="display:block;margin:8px auto;max-width:100%"></canvas>
+                <div class="ca-muted" id="ra-preview-list"></div>
                 <label>Wear on
                     <select class="ca-panel-input" id="ra-wear-on">
                         ${option(String(Player.MemberNumber), "Me", wearOn)}
@@ -1119,7 +1187,7 @@ ${summary}`);
                     <button class="ca-btn primary" data-act="save" type="button">Save code</button>
                     <button class="ca-btn" data-act="save-worn" type="button">Save what I'm wearing</button>
                 </div>
-                <div class="ca-muted">Saved outfits (${names.length}). "Wear" uses the checkboxes.</div>
+                <div class="ca-muted">Saved outfits (${names.length}). "Code" previews it; "Wear" uses the checkboxes.</div>
                 ${names.map((n) => `<div class="ca-row">
                     <span style="flex:1">${escapeHtml(n)}</span>
                     <button class="ca-btn primary" data-act="wear" data-name="${escapeHtml(n)}" type="button">Wear</button>
@@ -1127,8 +1195,16 @@ ${summary}`);
                     <button class="ca-btn danger" data-act="delete" data-name="${escapeHtml(n)}" type="button">Delete</button>
                 </div>`).join("")}
             </div>`;
+      const preview = () => showPreview(
+        el.querySelector("#ra-preview"),
+        el.querySelector("#ra-preview-list"),
+        people().find((c) => String(c.MemberNumber) === wearOn) || Player,
+        code,
+        opts
+      );
       el.querySelector("#ra-wear-on").onchange = (e) => {
         wearOn = e.target.value;
+        preview();
       };
       el.querySelector("#ra-format").onchange = (e) => {
         format = e.target.value;
@@ -1141,6 +1217,8 @@ ${summary}`);
       };
       el.querySelector("#ra-code").oninput = (e) => {
         code = e.target.value;
+        clearTimeout(typing);
+        typing = setTimeout(preview, 400);
       };
       el.querySelector("#ra-name").oninput = (e) => {
         name = e.target.value;
@@ -1148,11 +1226,13 @@ ${summary}`);
       el.querySelectorAll("[data-opt]").forEach((c) => {
         c.onchange = () => {
           opts[c.dataset.opt] = c.checked;
+          preview();
         };
       });
       el.querySelectorAll("[data-act]").forEach((b) => {
         b.onclick = () => act(b);
       });
+      preview();
     }
     function store(key, value) {
       const had = Object.hasOwn(data.outfits, key);
@@ -1698,9 +1778,9 @@ ${summary}`);
   }
   if (!window.__riftAuraLoaded) {
     window.__riftAuraLoaded = true;
-    const timer = setInterval(() => {
+    const timer2 = setInterval(() => {
       if (typeof Player === "undefined" || !Player?.MemberNumber || !Player.ExtensionSettings) return;
-      clearInterval(timer);
+      clearInterval(timer2);
       try {
         start();
       } catch (err) {
