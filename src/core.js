@@ -1,4 +1,4 @@
-export const VERSION = "2.7.0";
+export const VERSION = "2.7.1";
 export const config = { enabled: true, retribution: true, restraintsOnly: true, askBeforeKeeping: false, delayMs: 150, whiteList: [],
     triggers: { clothes: true, items: true, pose: true, magic: false, scripts: false }, cheats: {} };
 export const errorLogs = [];
@@ -51,4 +51,11 @@ export function sendRoomAction(text) {
         Content: key,
         Dictionary: [{ Tag: `MISSING TEXT IN "Interface.csv": ${key}`, Text: text }]
     });
+}
+
+// What the aura saw and decided, newest first
+export const checks = [];
+export function note(from, result) {
+    checks.unshift(`${formatDate(Date.now())} | from ${from ?? "unknown"} | ${result}`);
+    if (checks.length > 30) checks.length = 30;
 }

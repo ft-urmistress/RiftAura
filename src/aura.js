@@ -1,4 +1,4 @@
-import { config, logError, sendRoomAction } from "./core.js";
+import { config, logError, sendRoomAction, note } from "./core.js";
 import { saveData } from "./storage.js";
 import { openAsk, closeAsk } from "./ui/ask.js";
 
@@ -138,14 +138,17 @@ function ask(attackerMemberNumber, retaliate, lines) {
 function applySelfRevertAndRetribution(attackerMemberNumber, retaliate, decided = false) {
     try {
         if (Date.now() < suppressAuraUntil) {
+            note(attackerMemberNumber, "ignored: paused after your own edit");
             snapshotCurrent();
             return;
         }
         if (!config.enabled || !lastAppearance || typeof ServerAppearanceBundle !== "function") {
+            note(attackerMemberNumber, "allowed: aura is off or has no snapshot");
             snapshotCurrent();
             return;
         }
         if (typeof attackerMemberNumber === "number" && config.whiteList.includes(attackerMemberNumber)) {
+            note(attackerMemberNumber, "allowed: on your whitelist");
             if (!asking) snapshotCurrent(); // an open prompt still needs its answer
             return;
         }
@@ -156,9 +159,14 @@ function applySelfRevertAndRetribution(attackerMemberNumber, retaliate, decided 
         const changedGroups = getChangedGroups(lastAppearance, currentAppearance);
         const poseChanged = config.triggers.pose && JSON.stringify(lastPose) !== JSON.stringify(currentPose);
         if (!changedGroups.length && !poseChanged) {
+            const seen = [...new Set([...lastAppearance, ...currentAppearance].map((i) => i.Group))].filter((g) =>
+                JSON.stringify(lastAppearance.find((i) => i.Group === g)) !== JSON.stringify(currentAppearance.find((i) => i.Group === g)));
+            note(attackerMemberNumber, seen.length ? `allowed: no ticked trigger covers ${seen.join(", ")}` : "nothing differs from the snapshot");
             snapshotCurrent();
             return;
         }
+
+        note(attackerMemberNumber, `${config.askBeforeKeeping && !decided ? "asking about" : "undoing"} ${changedGroups.join(", ") || "pose"}`);
 
         if (config.askBeforeKeeping && !decided) {
             ask(attackerMemberNumber, retaliate, describeChanges(changedGroups, currentAppearance, poseChanged));
@@ -210,10 +218,12 @@ function applySelfRevertAndRetribution(attackerMemberNumber, retaliate, decided 
 
 export function scheduleSelfRevert(attackerMemberNumber, retaliate = true) {
     if (Date.now() < suppressAuraUntil) {
+        note(attackerMemberNumber, "ignored: paused after your own edit");
         snapshotCurrent();
         return;
     }
     if (!config.enabled) {
+        note(attackerMemberNumber, "allowed: aura is off");
         snapshotCurrent();
         return;
     }

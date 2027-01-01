@@ -192,7 +192,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.7.0";
+  var VERSION = "2.7.1";
   var config = {
     enabled: true,
     retribution: true,
@@ -255,6 +255,11 @@ One of mods you are using is using an old version of SDK. It will work for now b
       Content: key,
       Dictionary: [{ Tag: `MISSING TEXT IN "Interface.csv": ${key}`, Text: text }]
     });
+  }
+  var checks = [];
+  function note(from, result) {
+    checks.unshift(`${formatDate(Date.now())} | from ${from ?? "unknown"} | ${result}`);
+    if (checks.length > 30) checks.length = 30;
   }
 
   // src/storage.js
@@ -440,14 +445,17 @@ One of mods you are using is using an old version of SDK. It will work for now b
   function applySelfRevertAndRetribution(attackerMemberNumber, retaliate, decided = false) {
     try {
       if (Date.now() < suppressAuraUntil) {
+        note(attackerMemberNumber, "ignored: paused after your own edit");
         snapshotCurrent();
         return;
       }
       if (!config.enabled || !lastAppearance || typeof ServerAppearanceBundle !== "function") {
+        note(attackerMemberNumber, "allowed: aura is off or has no snapshot");
         snapshotCurrent();
         return;
       }
       if (typeof attackerMemberNumber === "number" && config.whiteList.includes(attackerMemberNumber)) {
+        note(attackerMemberNumber, "allowed: on your whitelist");
         if (!asking) snapshotCurrent();
         return;
       }
@@ -456,9 +464,12 @@ One of mods you are using is using an old version of SDK. It will work for now b
       const changedGroups = getChangedGroups(lastAppearance, currentAppearance);
       const poseChanged = config.triggers.pose && JSON.stringify(lastPose) !== JSON.stringify(currentPose);
       if (!changedGroups.length && !poseChanged) {
+        const seen = [...new Set([...lastAppearance, ...currentAppearance].map((i) => i.Group))].filter((g) => JSON.stringify(lastAppearance.find((i) => i.Group === g)) !== JSON.stringify(currentAppearance.find((i) => i.Group === g)));
+        note(attackerMemberNumber, seen.length ? `allowed: no ticked trigger covers ${seen.join(", ")}` : "nothing differs from the snapshot");
         snapshotCurrent();
         return;
       }
+      note(attackerMemberNumber, `${config.askBeforeKeeping && !decided ? "asking about" : "undoing"} ${changedGroups.join(", ") || "pose"}`);
       if (config.askBeforeKeeping && !decided) {
         ask(attackerMemberNumber, retaliate, describeChanges(changedGroups, currentAppearance, poseChanged));
         return;
@@ -494,10 +505,12 @@ One of mods you are using is using an old version of SDK. It will work for now b
   }
   function scheduleSelfRevert(attackerMemberNumber, retaliate = true) {
     if (Date.now() < suppressAuraUntil) {
+      note(attackerMemberNumber, "ignored: paused after your own edit");
       snapshotCurrent();
       return;
     }
     if (!config.enabled) {
+      note(attackerMemberNumber, "allowed: aura is off");
       snapshotCurrent();
       return;
     }
@@ -1769,6 +1782,8 @@ ${summary}`);
                         <label><input type="checkbox" id="ca-retrib" ${config.retribution ? "checked" : ""}> Retribution</label>
                     </div>
                     <div class="ca-row"><label><input type="checkbox" id="ca-ask" ${config.askBeforeKeeping ? "checked" : ""}> Ask before keeping (30s, then undo)</label></div>
+                    <div class="ca-row"><button class="ca-btn" id="ca-checks" type="button">Copy check log</button></div>
+                    <div class="ca-muted" style="max-height:120px;overflow:auto">${checks.map(escapeHtml).join("<br>") || "No incoming changes seen yet."}</div>
                     <strong>Triggers:</strong>
                     ${[["clothes", "Clothes Change"], ["items", "Items Change"], ["pose", "Pose Change"], ["magic", "Magic Cast (LSCG)"], ["scripts", "Scripts from others"]].map(([k, l]) => `<div class="ca-row"><label><input type="checkbox" data-trigger="${k}" ${config.triggers[k] ? "checked" : ""}> ${l}</label></div>`).join("")}
                     <div class="ca-row">
@@ -1793,6 +1808,10 @@ ${summary}`);
       document.getElementById("ca-retrib").onchange = (e) => {
         config.retribution = e.target.checked;
         saveData();
+      };
+      document.getElementById("ca-checks").onclick = () => {
+        const report = [`RiftAura ${VERSION}`, JSON.stringify(config), ...checks].join("\n");
+        navigator.clipboard.writeText(report).catch((err) => logError("checks", err));
       };
       document.getElementById("ca-ask").onchange = (e) => {
         config.askBeforeKeeping = e.target.checked;
