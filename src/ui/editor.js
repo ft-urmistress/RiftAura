@@ -1,4 +1,4 @@
-import { logError, sendLocal, escapeHtml } from "../core.js";
+import { logError, sendLocal, escapeHtml, formatDate } from "../core.js";
 import { resolveRawGroup, pauseAuraGuard, snapshotCurrent } from "../aura.js";
 import { getArchetypeData, collectControls } from "../options.js";
 import { removeItems, removeAllRestraints, isLocked } from "../appearance.js";
@@ -83,7 +83,11 @@ function renderRestraintsTab() {
             <input class="ca-panel-input ca-text" data-key="${escapeHtml(t.name)}" maxlength="${t.max ?? 100}" value="${escapeHtml(prop[t.name])}">
         </label>`).join("");
 
-    const extrasHtml = extras.map(([k, v]) => `
+    // Large numbers are timestamps: show them as a date, read-only
+    const extrasHtml = extras.map(([k, v]) => typeof v === "number" && v > 1e12 ? `
+        <label>${escapeHtml(k)}
+            <input class="ca-panel-input" readonly value="${formatDate(v)}">
+        </label>` : `
         <label>${escapeHtml(k)}
             <input class="ca-panel-input ca-extra" data-key="${escapeHtml(k)}" ${typeof v === "boolean" ? `type="checkbox" ${v ? "checked" : ""}` : `type="number" value="${v}"`}>
         </label>`).join("");

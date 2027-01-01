@@ -1,4 +1,4 @@
-import { logError, escapeHtml } from "../core.js";
+import { logError, escapeHtml, formatDate } from "../core.js";
 import { exportCharacter, isClothing, isItemGroup, isLocked } from "../appearance.js";
 import { record } from "../history.js";
 
@@ -15,7 +15,7 @@ export function mountRoom(el) {
             <div class="ca-card">
                 <div class="ca-row">
                     <button class="ca-btn primary" id="ra-room-refresh" type="button">Refresh</button>
-                    <span class="ca-muted">${inRoom ? `${people.length} in room` : "Not in a chat room"} · ${new Date().toLocaleTimeString()}</span>
+                    <span class="ca-muted">${inRoom ? `${people.length} in room` : "Not in a chat room"} · ${formatDate(Date.now())}</span>
                 </div>
                 <div class="ca-muted">${escapeHtml(status)}</div>
             </div>
