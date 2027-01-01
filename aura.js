@@ -192,7 +192,7 @@ One of mods you are using is using an old version of SDK. It will work for now b
   var import_bondage_club_mod_sdk2 = __toESM(require_bcmodsdk());
 
   // src/core.js
-  var VERSION = "2.6.1";
+  var VERSION = "2.6.2";
   var config = {
     enabled: true,
     retribution: true,
@@ -1096,16 +1096,37 @@ ${summary}`);
   // src/ui/preview.js
   var doll = null;
   var timer = null;
+  var box = null;
+  var CANVAS_STYLE = "display:block!important;position:static!important;transform:none!important;margin:0!important;width:100%!important;height:auto!important;pointer-events:none!important;";
+  function createBox() {
+    box = document.createElement("div");
+    box.style.cssText = "position:fixed;z-index:99998;border:1px solid #4b5563;border-radius:10px;background:#0f172a;padding:4px;box-sizing:border-box;";
+    box.innerHTML = `<div style="display:flex;justify-content:space-between;color:#e5e7eb;font:12px sans-serif">
+        <span>Preview</span><button type="button">X</button></div><canvas width="250" height="500"></canvas>`;
+    box.querySelector("canvas").style.cssText = CANVAS_STYLE;
+    box.querySelector("button").onclick = closePreview;
+    document.body.appendChild(box);
+  }
+  function placeBox() {
+    const panel = document.getElementById("chaos-aura-panel").getBoundingClientRect();
+    const width = Math.round(Math.min(250, window.innerWidth * 0.35, (window.innerHeight - 40) / 2));
+    let left = panel.left - width - 8;
+    if (left < 0) left = panel.right + 8 + width <= window.innerWidth ? panel.right + 8 : 0;
+    const height = box.getBoundingClientRect().height || width * 2 + 30;
+    box.style.width = `${width}px`;
+    box.style.left = `${left}px`;
+    box.style.top = `${Math.max(0, Math.min(panel.top, window.innerHeight - height))}px`;
+  }
   function closePreview() {
     clearInterval(timer);
     timer = null;
     if (doll) CharacterDelete(doll);
     doll = null;
+    box?.remove();
+    box = null;
   }
-  function showPreview(canvas, list2, target, code, scope) {
+  function showPreview(list2, target, code, scope) {
     clearInterval(timer);
-    const ctx = canvas.getContext("2d");
-    ctx.clearRect(0, 0, canvas.width, canvas.height);
     list2.innerHTML = "";
     if (!String(code).trim()) return closePreview();
     try {
@@ -1118,14 +1139,19 @@ ${summary}`);
         const names = items.map((i) => escapeHtml(i.Asset.Description || i.Asset.Name) + (key === "locks" ? ` (${escapeHtml(i.Property.LockedBy)})` : ""));
         return names.length ? `<div><b>${label2}:</b> ${names.join(", ")}</div>` : "";
       }).join("") || "Nothing in the selected categories.";
+      if (!box) createBox();
+      const canvas = box.querySelector("canvas");
+      const ctx = canvas.getContext("2d");
       const draw = () => {
-        if (!canvas.isConnected || canvas.offsetParent === null) return closePreview();
+        if (!list2.isConnected || list2.offsetParent === null) return closePreview();
+        placeBox();
         ctx.clearRect(0, 0, canvas.width, canvas.height);
         DrawCharacter(doll, 0, 0, 0.5, false, ctx);
       };
       timer = setInterval(draw, 300);
       draw();
     } catch (err) {
+      closePreview();
       list2.textContent = err.message;
       logError("preview", err);
     }
@@ -1145,7 +1171,7 @@ ${summary}`);
     let typing = null;
     function render() {
       const names = Object.keys(data.outfits).sort();
-      const box = (k, label2) => `<label><input type="checkbox" data-opt="${k}" ${opts[k] ? "checked" : ""}> ${label2}</label>`;
+      const box2 = (k, label2) => `<label><input type="checkbox" data-opt="${k}" ${opts[k] ? "checked" : ""}> ${label2}</label>`;
       const option = (value, label2, current) => `<option value="${value}" ${value === current ? "selected" : ""}>${escapeHtml(label2)}</option>`;
       el.innerHTML = `
             <div class="ca-card">
@@ -1160,14 +1186,13 @@ ${summary}`);
                 <div class="ca-row"><button class="ca-btn primary" data-act="clip" type="button">Copy to clipboard</button></div>
             </div>
             <div class="ca-card">
-                <div class="ca-grid">${[...CATEGORIES, ["locks", "Locks"]].map(([k, l]) => box(k, l)).join("")}</div>
+                <div class="ca-grid">${[...CATEGORIES, ["locks", "Locks"]].map(([k, l]) => box2(k, l)).join("")}</div>
                 <textarea class="ca-panel-textarea" id="ra-code" rows="4" placeholder="Appearance code (works with BCX / wardrobe codes)">${escapeHtml(code)}</textarea>
                 <div class="ca-row">
                     <button class="ca-btn" data-act="export" type="button">Export current</button>
                     <button class="ca-btn" data-act="copy" type="button">Copy</button>
                     <button class="ca-btn primary" data-act="import" type="button">Import & wear</button>
                 </div>
-                <canvas id="ra-preview" width="250" height="500" style="display:block;margin:8px auto;max-width:100%"></canvas>
                 <div class="ca-muted" id="ra-preview-list"></div>
                 <label>Wear on
                     <select class="ca-panel-input" id="ra-wear-on">
@@ -1196,7 +1221,6 @@ ${summary}`);
                 </div>`).join("")}
             </div>`;
       const preview = () => showPreview(
-        el.querySelector("#ra-preview"),
         el.querySelector("#ra-preview-list"),
         people().find((c) => String(c.MemberNumber) === wearOn) || Player,
         code,
@@ -1333,7 +1357,7 @@ ${summary}`);
   function mountCheats(el) {
     let status = "";
     function render() {
-      const box = (key, label2) => `<label><input type="checkbox" data-cheat="${key}" ${config.cheats[key] ? "checked" : ""}> ${label2}</label>`;
+      const box2 = (key, label2) => `<label><input type="checkbox" data-cheat="${key}" ${config.cheats[key] ? "checked" : ""}> ${label2}</label>`;
       const rows = list === "reputation" ? Player.Reputation.map((r) => [r.Type, r.Value]) : Player.Skill.map((s) => [s.Type, s.Level]);
       el.innerHTML = `
             <div class="ca-card">
@@ -1341,10 +1365,10 @@ ${summary}`);
                 <div class="ca-row"><button class="ca-btn primary" id="ra-items" type="button">Get all items</button></div>
                 <div class="ca-muted">${escapeHtml(status)}</div>
             </div>
-            <div class="ca-card">${TOGGLES.map(([k, l]) => `<div class="ca-row">${box(k, l)}</div>`).join("")}</div>
+            <div class="ca-card">${TOGGLES.map(([k, l]) => `<div class="ca-row">${box2(k, l)}</div>`).join("")}</div>
             <div class="ca-card">
                 <div class="ca-muted">Skip minigames</div>
-                ${MINIGAMES.map((m) => `<div class="ca-row">${box(`skip${m}`, m)}</div>`).join("")}
+                ${MINIGAMES.map((m) => `<div class="ca-row">${box2(`skip${m}`, m)}</div>`).join("")}
             </div>
             <div class="ca-card">
                 <select class="ca-panel-input" id="ra-list">
@@ -1509,12 +1533,61 @@ ${summary}`);
     render();
   }
 
+  // src/ui/drag.js
+  var KEY2 = "RiftAura.buttonPosition";
+  function makeDraggable(button, onClick) {
+    const place = (x, y) => {
+      const rect = button.getBoundingClientRect();
+      button.style.right = "auto";
+      button.style.bottom = "auto";
+      button.style.left = `${Math.max(0, Math.min(x, window.innerWidth - rect.width))}px`;
+      button.style.top = `${Math.max(0, Math.min(y, window.innerHeight - rect.height))}px`;
+    };
+    try {
+      const saved = JSON.parse(localStorage.getItem(KEY2));
+      if (saved) place(saved.x, saved.y);
+    } catch {
+    }
+    let start2 = null;
+    let moved = false;
+    button.style.touchAction = "none";
+    button.onpointerdown = (e) => {
+      const rect = button.getBoundingClientRect();
+      start2 = { x: e.clientX, y: e.clientY, dx: e.clientX - rect.left, dy: e.clientY - rect.top };
+      moved = false;
+      button.setPointerCapture(e.pointerId);
+    };
+    button.onpointermove = (e) => {
+      if (!start2) return;
+      if (!moved && Math.hypot(e.clientX - start2.x, e.clientY - start2.y) < 6) return;
+      moved = true;
+      place(e.clientX - start2.dx, e.clientY - start2.dy);
+    };
+    button.onpointerup = button.onpointercancel = () => {
+      start2 = null;
+      if (!moved) return;
+      const rect = button.getBoundingClientRect();
+      try {
+        localStorage.setItem(KEY2, JSON.stringify({ x: rect.left, y: rect.top }));
+      } catch {
+      }
+    };
+    button.onclick = () => {
+      if (moved) moved = false;
+      else onClick();
+    };
+    window.addEventListener("resize", () => {
+      const rect = button.getBoundingClientRect();
+      place(rect.left, rect.top);
+    });
+  }
+
   // src/ui/panel.js
   function mountPanel() {
     const style = document.createElement("style");
     style.textContent = `
             #chaos-aura-toggle {
-                position: fixed; right: 16px; bottom: 16px; z-index: 99999;
+                position: fixed; right: 16px; bottom: 16px; z-index: 100000;
                 padding: 8px 12px; border-radius: 8px; border: 1px solid #6b7280;
                 background: #111827; color: #f9fafb; font: 600 12px/1.2 sans-serif; cursor: pointer;
             }
@@ -1682,10 +1755,10 @@ ${summary}`);
       current = id;
       show(id);
     };
-    $("chaos-aura-toggle").onclick = () => {
+    makeDraggable($("chaos-aura-toggle"), () => {
       panel.classList.toggle("open");
       if (panel.classList.contains("open")) show(current);
-    };
+    });
     closeBtn.onclick = () => panel.classList.remove("open");
     let dragOffset = null;
     dragHandle.onmousedown = (e) => {
